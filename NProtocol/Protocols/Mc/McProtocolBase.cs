@@ -1,4 +1,4 @@
-﻿using NProtocol.Base;
+using NProtocol.Base;
 using NProtocol.Connectors;
 using NProtocol.Enums;
 
@@ -41,10 +41,5 @@ namespace NProtocol.Protocols.Mc
         /// CPU monitoring timer
         /// </summary>
         public ushort CpuTimer { get; set; }
-
-        /// <summary>
-        /// MC protocol defaults to big-endian byte order
-        /// </summary>
-        public bool IsLittleEndian { get; } = false;
     }
 }

@@ -1,11 +1,10 @@
-﻿using System;
-using System.Linq;
-using System.Text;
-using NProtocol.Base;
 using NProtocol.Extensions;
 using NProtocol.Protocols.S7.Enums;
 using NProtocol.Protocols.S7.Extensions;
 using NProtocol.Protocols.S7.StructType;
+using System;
+using System.Linq;
+using System.Text;
 
 namespace NProtocol.Protocols.S7
 {
@@ -60,8 +59,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="db"></param>
         /// <param name="wordAddress"></param>
         /// <param name="writeData"></param>
-        /// <returns></returns>
-        private Result WriteBytes(
+        private void WriteBytes(
             S7MemoryAreaType areaType,
             S7VarType varType,
             ushort db,
@@ -69,7 +67,7 @@ namespace NProtocol.Protocols.S7
             byte[] writeData
         )
         {
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 var packet = GetWriteVarPacket(
                     areaType,
@@ -79,7 +77,7 @@ namespace NProtocol.Protocols.S7
                     (ushort)writeData.Length,
                     writeData
                 );
-                return NoLockExecute(packet);
+                NoLockExecute(packet);
             });
         }
 
@@ -87,11 +85,11 @@ namespace NProtocol.Protocols.S7
         /// Write consecutive bits
         /// </summary>
         /// <param name="address"></param>
-        /// <param name="states"></param>
+        /// <param name="state"></param>
         /// <returns></returns>
-        public Result WriteBoolean(string address, bool state)
+        public void WriteBoolean(string address, bool state)
         {
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 var item = new S7Addresss(address);
                 var writeData = new byte[] { state ? (byte)1 : (byte)0 };
@@ -103,7 +101,7 @@ namespace NProtocol.Protocols.S7
                     (ushort)writeData.Length,
                     writeData
                 );
-                return NoLockExecute(packet);
+                NoLockExecute(packet);
             });
         }
 
@@ -113,7 +111,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="address">Starting address in string format</param>
         /// <param name="values">Byte array of values to be written</param>
         /// <returns>Execution result</returns>
-        public Result WriteBytes(string address, params byte[] values)
+        public void WriteBytes(string address, params byte[] values)
         {
             if (values.Length == 0)
                 throw new ArgumentOutOfRangeException(
@@ -123,13 +121,13 @@ namespace NProtocol.Protocols.S7
                 );
             var item = new S7Addresss(address);
             ValidateWriteValueLength(item.VarType, values.Length);
-            return WriteBytes(
-                item.AreaType,
-                S7VarType.Byte,
-                item.DbNumber,
-                item.WordAddress,
-                values
-            );
+            WriteBytes(
+               item.AreaType,
+               S7VarType.Byte,
+               item.DbNumber,
+               item.WordAddress,
+               values
+           );
         }
 
         /// <summary>
@@ -166,18 +164,18 @@ namespace NProtocol.Protocols.S7
             }
         }
 
-        public Result WriteS7CharFromDataBlock(ushort db, ushort address, char value)
+        public void WriteS7CharFromDataBlock(ushort db, ushort address, char value)
         {
-            return WriteBytes(
-                S7MemoryAreaType.DataBlock,
-                S7VarType.Byte,
-                db,
-                address,
-                new byte[] { (byte)value, 0x30 }
-            );
+            WriteBytes(
+               S7MemoryAreaType.DataBlock,
+               S7VarType.Byte,
+               db,
+               address,
+               new byte[] { (byte)value, 0x30 }
+           );
         }
 
-        public Result WriteS7WCharFromDataBlock(ushort db, ushort address, string value)
+        public void WriteS7WCharFromDataBlock(ushort db, ushort address, string value)
         {
             if (value.Length != 1)
                 throw new ArgumentOutOfRangeException(
@@ -186,7 +184,7 @@ namespace NProtocol.Protocols.S7
                     "The character length must be 1"
                 );
             var bytes = Encoding.Unicode.GetBytes(value).Reverse().ToArray();
-            return WriteBytes(S7MemoryAreaType.DataBlock, S7VarType.Byte, db, address, bytes);
+            WriteBytes(S7MemoryAreaType.DataBlock, S7VarType.Byte, db, address, bytes);
         }
 
         /// <summary>
@@ -197,9 +195,9 @@ namespace NProtocol.Protocols.S7
         /// <param name="content">Content to be written, non-Chinese characters</param>
         /// <returns></returns>
         /// <exception cref="ArgumentOutOfRangeException"></exception>
-        public Result WriteS7StringToDataBlock(ushort dbNumber, ushort address, string content)
+        public void WriteS7StringToDataBlock(ushort dbNumber, ushort address, string content)
         {
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 const byte MaxLength = S7StringExtension.S7StringMaximumLength;
                 if (content.Length > MaxLength)
@@ -219,7 +217,7 @@ namespace NProtocol.Protocols.S7
                     (ushort)writeData.Length,
                     writeData
                 );
-                return NoLockExecute(packet);
+                NoLockExecute(packet);
             });
         }
 
@@ -231,9 +229,9 @@ namespace NProtocol.Protocols.S7
         /// <param name="content"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentOutOfRangeException"></exception>
-        public Result WriteS7WStringToDataBlock(ushort dbNumber, ushort address, string content)
+        public void WriteS7WStringToDataBlock(ushort dbNumber, ushort address, string content)
         {
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 const ushort MaxLength = S7StringExtension.S7WStringMaximumLength;
                 if (content.Length > MaxLength)
@@ -257,7 +255,7 @@ namespace NProtocol.Protocols.S7
                     (ushort)writeData.Length,
                     writeData
                 );
-                return NoLockExecute(packet);
+                NoLockExecute(packet);
             });
         }
 
@@ -267,10 +265,10 @@ namespace NProtocol.Protocols.S7
         /// <param name="address"></param>
         /// <param name="values"></param>
         /// <returns></returns>
-        public Result WriteWords(string address, params ushort[] values)
+        public void WriteWords(string address, params ushort[] values)
         {
             var data = values.ToBytes(false);
-            return WriteBytes(address, data);
+            WriteBytes(address, data);
         }
 
         /// <summary>
@@ -279,10 +277,10 @@ namespace NProtocol.Protocols.S7
         /// <param name="address"></param>
         /// <param name="values"></param>
         /// <returns></returns>
-        public Result WriteDWords(string address, params uint[] values)
+        public void WriteDWords(string address, params uint[] values)
         {
             var data = values.ToBytes(false);
-            return WriteBytes(address, data);
+            WriteBytes(address, data);
         }
 
         /// <summary>
@@ -291,10 +289,10 @@ namespace NProtocol.Protocols.S7
         /// <param name="address"></param>
         /// <param name="values"></param>
         /// <returns></returns>
-        public Result WriteInts(string address, params short[] values)
+        public void WriteInts(string address, params short[] values)
         {
             var data = values.ToBytes(false);
-            return WriteBytes(address, data);
+            WriteBytes(address, data);
         }
 
         /// <summary>
@@ -303,10 +301,10 @@ namespace NProtocol.Protocols.S7
         /// <param name="address"></param>
         /// <param name="values"></param>
         /// <returns></returns>
-        public Result WriteDInts(string address, params int[] values)
+        public void WriteDInts(string address, params int[] values)
         {
             var data = values.ToBytes(false);
-            return WriteBytes(address, data);
+            WriteBytes(address, data);
         }
 
         /// <summary>
@@ -315,10 +313,10 @@ namespace NProtocol.Protocols.S7
         /// <param name="address"></param>
         /// <param name="values"></param>
         /// <returns></returns>
-        public Result WriteReals(string address, params float[] values)
+        public void WriteReals(string address, params float[] values)
         {
             var data = values.ToBytes(false);
-            return WriteBytes(address, data);
+            WriteBytes(address, data);
         }
 
         /// <summary>
@@ -329,7 +327,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="values"></param>
         /// <returns></returns>
-        public Result WriteLReals(
+        public void WriteLReals(
             S7MemoryAreaType areaType,
             ushort db,
             ushort wordAddress,
@@ -337,7 +335,7 @@ namespace NProtocol.Protocols.S7
         )
         {
             var data = values.ToBytes(false);
-            return WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
+            WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
         }
 
         /// <summary>
@@ -347,17 +345,17 @@ namespace NProtocol.Protocols.S7
         /// <param name="db"></param>
         /// <param name="startByteAdr"></param>
         /// <returns></returns>
-        public Result WriteStruct(object structValue, ushort db, ushort startByteAdr = 0)
+        public void WriteStruct(object structValue, ushort db, ushort startByteAdr = 0)
         {
             //01 0B 16 00 EF 02 00 00 06 06 65 61 71 33 33 33 00 00 01 9E 7B
             var writeData = S7StructType.ToBytes(structValue);
-            return WriteBytes(
-                S7MemoryAreaType.DataBlock,
-                S7VarType.Byte,
-                db,
-                startByteAdr,
-                writeData
-            );
+            WriteBytes(
+               S7MemoryAreaType.DataBlock,
+               S7VarType.Byte,
+               db,
+               startByteAdr,
+               writeData
+           );
         }
 
         /// <summary>
@@ -369,7 +367,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="milliseconds"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentOutOfRangeException"></exception>
-        public Result WriteTimes(
+        public void WriteTimes(
             S7MemoryAreaType areaType,
             ushort db,
             ushort wordAddress,
@@ -377,7 +375,7 @@ namespace NProtocol.Protocols.S7
         )
         {
             var data = milliseconds.SelectMany(c => c.ToBytesFromTime(false)).ToArray();
-            return WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
+            WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
         }
 
         /// <summary>
@@ -388,7 +386,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="nanoseconds"></param>
         /// <returns></returns>
-        public Result WriteLTimes(
+        public void WriteLTimes(
             S7MemoryAreaType areaType,
             ushort db,
             ushort wordAddress,
@@ -396,7 +394,7 @@ namespace NProtocol.Protocols.S7
         )
         {
             var data = nanoseconds.SelectMany(c => c.ToBytesFromLTime(false)).ToArray();
-            return WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
+            WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
         }
 
         /// <summary>
@@ -407,7 +405,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="dateTimes"></param>
         /// <returns></returns>
-        public Result WriteDateAndTimes(
+        public void WriteDateAndTimes(
             S7MemoryAreaType areaType,
             ushort db,
             ushort wordAddress,
@@ -415,7 +413,7 @@ namespace NProtocol.Protocols.S7
         )
         {
             var data = dateTimes.SelectMany(c => c.ToBytesFromDateAndTime()).ToArray();
-            return WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
+            WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
         }
 
         /// <summary>
@@ -426,7 +424,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="dates"></param>
         /// <returns></returns>
-        public Result WriteDates(
+        public void WriteDates(
             S7MemoryAreaType areaType,
             ushort db,
             ushort wordAddress,
@@ -434,7 +432,7 @@ namespace NProtocol.Protocols.S7
         )
         {
             var data = dates.SelectMany(c => c.ToBytesFromDate(false)).ToArray();
-            return WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
+            WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
         }
 
         /// <summary>
@@ -445,7 +443,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="ltods"></param>
         /// <returns></returns>
-        public Result WriteLTimeOfDays(
+        public void WriteLTimeOfDays(
             S7MemoryAreaType areaType,
             ushort db,
             ushort wordAddress,
@@ -453,7 +451,7 @@ namespace NProtocol.Protocols.S7
         )
         {
             var data = ltods.SelectMany(c => c.ToBytesFromLTimeOfDay(false)).ToArray();
-            return WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
+            WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
         }
 
         /// <summary>
@@ -464,7 +462,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="tods"></param>
         /// <returns></returns>
-        public Result WriteTimeOfDays(
+        public void WriteTimeOfDays(
             S7MemoryAreaType areaType,
             ushort db,
             ushort wordAddress,
@@ -472,7 +470,7 @@ namespace NProtocol.Protocols.S7
         )
         {
             var data = tods.SelectMany(c => c.ToBytesFromTimeOfDay(false)).ToArray();
-            return WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
+            WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
         }
 
         /// <summary>
@@ -483,7 +481,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="dateTimes"></param>
         /// <returns></returns>
-        public Result WriteDtls(
+        public void WriteDtls(
             S7MemoryAreaType areaType,
             ushort db,
             ushort wordAddress,
@@ -491,7 +489,7 @@ namespace NProtocol.Protocols.S7
         )
         {
             var data = dateTimes.SelectMany(c => c.ToBytesFromDtl(false)).ToArray();
-            return WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
+            WriteBytes(areaType, S7VarType.Byte, db, wordAddress, data);
         }
 
         /// <summary>
@@ -501,7 +499,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="value"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
-        public Result Write<T>(string address, params T[] values)
+        public void Write<T>(string address, params T[] values)
             where T : struct
         {
             var item = new S7Addresss(address);
@@ -518,26 +516,34 @@ namespace NProtocol.Protocols.S7
                             bs.Length,
                             "Boolean writes currently support single operations only"
                         );
-                    return WriteBoolean(address, bs.FirstOrDefault());
+                    WriteBoolean(address, bs.FirstOrDefault());
+                    break;
                 case byte[] bytes:
-                    return WriteBytes(address, bytes);
+                    WriteBytes(address, bytes);
+                    break;
                 case short[] int16Values:
-                    return WriteInts(address, int16Values);
+                    WriteInts(address, int16Values);
+                    break;
                 case ushort[] uint16Values:
-                    return WriteWords(address, uint16Values);
+                    WriteWords(address, uint16Values);
+                    break;
                 case int int32Value:
-                    return WriteDInts(address, int32Value);
+                    WriteDInts(address, int32Value);
+                    break;
                 case uint[] uint32Values:
-                    return WriteDWords(address, uint32Values);
+                    WriteDWords(address, uint32Values);
+                    break;
                 case float[] floatValues:
-                    return WriteReals(address, floatValues);
+                    WriteReals(address, floatValues);
+                    break;
                 case double[] doubleValues:
-                    return WriteLReals(
-                        item.AreaType,
-                        item.DbNumber,
-                        item.WordAddress,
-                        doubleValues
-                    );
+                    WriteLReals(
+                       item.AreaType,
+                       item.DbNumber,
+                       item.WordAddress,
+                       doubleValues
+                   );
+                    break;
                 default:
                     break;
             }

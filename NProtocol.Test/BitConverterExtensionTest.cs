@@ -1,5 +1,5 @@
-﻿using System.Collections;
 using NProtocol.Extensions;
+using System.Collections;
 
 namespace NProtocol.Test
 {
@@ -54,7 +54,7 @@ namespace NProtocol.Test
             byte[] bytes2 = [0x6A, 0X1F];
             var bits2 = new BitArray(bytes2);
             bits2.CopyTo(expected, 0);
-
+            value = 0x6a_1f;
             actual = value.ToBooleans(false);
 
             Assert.IsTrue(Enumerable.SequenceEqual(actual, expected));
@@ -663,20 +663,21 @@ namespace NProtocol.Test
             var result1 = value.ToInt16(true);
             unchecked
             {
-                Assert.AreEqual(result1, (short)0xF4FA);
+                Assert.AreEqual(result1, (short)0xFAF4);
             }
 
             //大端序
+            Array.Reverse(value);
             var result2 = value.ToInt16(false);
             unchecked
             {
-                Assert.AreEqual(result2, (short)0xF4FA);
+                Assert.AreEqual(result2, (short)0xFAF4);
             }
 
             //数组长度超限异常
             Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             {
-                byte[] value = [0x1F, 0X3A, 0xDD];
+                byte[] value = [0x1F];
                 value.ToInt16();
             });
         }
@@ -688,16 +689,17 @@ namespace NProtocol.Test
 
             //小端序
             var result1 = value.ToUInt16(true);
-            Assert.AreEqual(result1, (ushort)0xFEEF);
+            Assert.AreEqual(result1, (ushort)0xEFFE);
 
             //大端序
+            Array.Reverse(value);
             var result2 = value.ToUInt16(false);
-            Assert.AreEqual(result2, (ushort)0xFEEF);
+            Assert.AreEqual(result2, (ushort)0xEFFE);
 
             //数组长度超限异常
             Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             {
-                byte[] value = [0x1F, 0X3A, 0xDD];
+                byte[] value = [0x1F];
                 value.ToUInt16();
             });
         }
@@ -705,7 +707,7 @@ namespace NProtocol.Test
         [TestMethod]
         public void Bytes_ToInt32_Test()
         {
-            byte[] value = [0xFE, 0XEF, 0xFF, 0x10];
+            byte[] value = [0x10, 0xFF, 0XEF, 0xFE];
 
             //小端序
             var result1 = value.ToInt32(true);
@@ -715,6 +717,7 @@ namespace NProtocol.Test
             }
 
             //大端序
+            Array.Reverse(value);
             var result2 = value.ToInt32(false);
             unchecked
             {
@@ -724,7 +727,7 @@ namespace NProtocol.Test
             //数组长度超限异常
             Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             {
-                byte[] value = [0xFE, 0XEF, 0xFF, 0x10, 0x11];
+                byte[] value = [0xFE, 0XEF, 0xFF];
                 value.ToInt32(true);
                 value.ToInt32(false);
             });
@@ -733,20 +736,21 @@ namespace NProtocol.Test
         [TestMethod]
         public void Bytes_ToUInt32_Test()
         {
-            byte[] value = [0xFE, 0XEF, 0xFF, 0x10];
+            byte[] value = [0x10, 0xFF, 0XEF, 0xFE];
 
             //小端序
             var result1 = value.ToUInt32(true);
             Assert.AreEqual<uint>(result1, 0xFEEFFF10);
 
             //大端序
+            Array.Reverse(value);
             var result2 = value.ToUInt32(false);
             Assert.AreEqual<uint>(result2, 0xFEEFFF10);
 
             //数组长度超限异常
             Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             {
-                byte[] value = [0xFE, 0XEF, 0xFF, 0x10, 0x11];
+                byte[] value = [0xFE, 0XEF, 0xFF];
                 value.ToUInt32(true);
                 value.ToUInt32(false);
             });
@@ -755,7 +759,7 @@ namespace NProtocol.Test
         [TestMethod]
         public void Bytes_ToInt64_Test()
         {
-            byte[] value = [0xFE, 0XEF, 0xFF, 0x10, 0xEE, 0x2F, 0x11, 0x33];
+            byte[] value = [0x33, 0x11, 0x2F, 0xEE, 0x10, 0xFF, 0XEF, 0xFE];
 
             //小端序
             var result1 = value.ToInt64(true);
@@ -765,6 +769,7 @@ namespace NProtocol.Test
             }
 
             //大端序
+            Array.Reverse(value);
             var result2 = value.ToInt64(false);
             unchecked
             {
@@ -775,7 +780,7 @@ namespace NProtocol.Test
             //数组长度超限异常
             Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             {
-                byte[] value = [0xFE, 0XEF, 0xFF, 0x10, 0x11];
+                byte[] value = [0xFE, 0XEF, 0xFF];
                 value.ToUInt32(true);
                 value.ToUInt32(false);
             });
@@ -785,20 +790,21 @@ namespace NProtocol.Test
         public void Bytes_ToFloat_Test()
         {
             //小端序
-            byte[] value = [0x40, 0x49, 0x0F, 0xD0];
+            byte[] value = [0xD0, 0x0F, 0x49, 0x40];
 
             //小端序
             var result1 = value.ToFloat(true);
             Assert.AreEqual(result1, 3.14159f);
 
             //大端序
+            Array.Reverse(value);
             var result2 = value.ToFloat(false);
             Assert.AreEqual(result2, 3.14159f);
 
             //数组长度超限异常
             Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             {
-                byte[] value = [0xFE, 0XEF, 0xFF, 0x10, 0x11];
+                byte[] value = [0xFE, 0XEF, 0xFF];
                 value.ToFloat(true);
                 value.ToFloat(false);
             });
@@ -808,20 +814,21 @@ namespace NProtocol.Test
         public void Bytes_ToDouble_Test()
         {
             //小端序
-            byte[] value = [0x40, 0x09, 0x1e, 0xb8, 0x51, 0xeb, 0x85, 0x1f];
+            byte[] value = [0x1F, 0x85, 0xEB, 0x51, 0xB8, 0x1E, 0x09, 0x40];
 
             //小端序
             var result1 = value.ToDouble(true);
             Assert.AreEqual(result1, 3.14d);
 
             //大端序
+            Array.Reverse(value);
             var result2 = value.ToDouble(false);
             Assert.AreEqual(result2, 3.14d);
 
             //数组长度超限异常
             Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             {
-                byte[] value = [0x40, 0x09, 0x1e, 0xb8, 0x51, 0xeb, 0x85, 0x1f, 0x11];
+                byte[] value = [0x40, 0x09, 0x1e, 0xb8, 0x51];
                 value.ToDouble(true);
                 value.ToDouble(false);
             });
@@ -830,7 +837,7 @@ namespace NProtocol.Test
         [TestMethod]
         public void Bytes_ToInt16Array_Test()
         {
-            byte[] value = [0x1f, 0x14, 0x1b, 0x51, 0x18, 0x1e, 0x09, 0x40];
+            byte[] value = [0x14, 0x1f, 0x51, 0x1b, 0x1e, 0x18, 0x40, 0x09];
 
             //小端序
             short[] real = [0x1f14, 0x1b51, 0x181e, 0x0940];
@@ -855,20 +862,12 @@ namespace NProtocol.Test
                 value.ToInt16Array(true);
                 value.ToInt16Array(false);
             });
-
-            //数组长度为2的倍数
-            Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
-            {
-                byte[] value = [0x40, 0x33, 0x34];
-                value.ToInt16Array(true);
-                value.ToInt16Array(false);
-            });
         }
 
         [TestMethod]
         public void Bytes_ToUInt16Array_Test()
         {
-            byte[] value = [0x1f, 0x14, 0x1b, 0x51, 0x18, 0x1e, 0x09, 0x40];
+            byte[] value = [0x14, 0x1f, 0x51, 0x1b, 0x1e, 0x18, 0x40, 0x09];
 
             //小端序
             ushort[] real = [0x1f14, 0x1b51, 0x181e, 0x0940];
@@ -893,23 +892,15 @@ namespace NProtocol.Test
                 value.ToUInt16Array(true);
                 value.ToUInt16Array(false);
             });
-
-            //数组长度为2的倍数
-            Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
-            {
-                byte[] value = [0x40, 0x33, 0x34];
-                value.ToUInt16Array(true);
-                value.ToUInt16Array(false);
-            });
         }
 
         [TestMethod]
         public void Bytes_ToInt32Array_Test()
         {
-            byte[] value = [0x1f, 0x14, 0x1b, 0x51, 0x18, 0x1e, 0x09, 0x40];
+            byte[] value = [0x40, 0x09, 0x1e, 0x18, 0x51, 0x1b, 0x14, 0x1f];
 
             //小端序
-            int[] real = [0x1f141b51, 0x181e0940];
+            int[] real = [0x181e0940, 0x1f141b51];
             var result1 = value.ToInt32Array(true);
             for (int i = 0; i < real.Length; i++)
             {
@@ -917,7 +908,7 @@ namespace NProtocol.Test
             }
 
             //大端序
-            real = [0x511B141F, 0x40091e18];
+            real = [0x40091e18, 0x511B141F];
             var result2 = value.ToInt32Array(false);
             for (int i = 0; i < real.Length; i++)
             {
@@ -931,20 +922,12 @@ namespace NProtocol.Test
                 value.ToInt32Array(true);
                 value.ToInt32Array(false);
             });
-
-            //数组长度为4的倍数
-            Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
-            {
-                byte[] value = [0x40, 0x33, 0x34, 0X33, 0X23];
-                value.ToInt32Array(true);
-                value.ToInt32Array(false);
-            });
         }
 
         [TestMethod]
         public void Bytes_ToUInt32Array_Test()
         {
-            byte[] value = [0x1f, 0x14, 0x1b, 0x51, 0x18, 0x1e, 0x09, 0x40];
+            byte[] value = [0x51, 0x1b, 0x14, 0x1f, 0x40, 0x09, 0x1e, 0x18];
 
             //小端序
             uint[] real = [0x1f141b51, 0x181e0940];
@@ -969,14 +952,6 @@ namespace NProtocol.Test
                 value.ToUInt32Array(true);
                 value.ToUInt32Array(false);
             });
-
-            //数组长度为4的倍数
-            Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
-            {
-                byte[] value = [0x40, 0x33, 0x34, 0X33, 0X23];
-                value.ToUInt32Array(true);
-                value.ToUInt32Array(false);
-            });
         }
 
         [TestMethod]
@@ -985,9 +960,8 @@ namespace NProtocol.Test
             byte[] value = [0x1f, 0x14, 0x1b, 0x51, 0x18, 0x1e, 0x09, 0x40];
 
             //小端序
-            float f1 = BitConverter.ToSingle([0x51, 0x1b, 0x14, 0x1f], 0);
-            float f2 = BitConverter.ToSingle([0x40, 0x09, 0x1e, 0x18], 0);
-
+            float f1 = BitConverter.ToSingle([0x1f, 0x14, 0x1b, 0x51], 0);
+            float f2 = BitConverter.ToSingle([0x18, 0x1e, 0x09, 0x40], 0);
             float[] real = [f1, f2];
             var result1 = value.ToFloatArray(true);
             for (int i = 0; i < real.Length; i++)
@@ -996,8 +970,8 @@ namespace NProtocol.Test
             }
 
             //大端序
-            f1 = BitConverter.ToSingle([0x1f, 0x14, 0x1b, 0x51], 0);
-            f2 = BitConverter.ToSingle([0x18, 0x1e, 0x09, 0x40], 0);
+            f1 = BitConverter.ToSingle([0x51, 0x1b, 0x14, 0x1f], 0);
+            f2 = BitConverter.ToSingle([0x40, 0x09, 0x1e, 0x18], 0);
             real = [f1, f2];
             var result2 = value.ToFloatArray(false);
             for (int i = 0; i < real.Length; i++)
@@ -1009,14 +983,6 @@ namespace NProtocol.Test
             Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             {
                 byte[] value = [0x40];
-                value.ToFloatArray(true);
-                value.ToFloatArray(false);
-            });
-
-            //数组长度为4的倍数
-            Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
-            {
-                byte[] value = [0x40, 0x33, 0x34, 0X33, 0X23];
                 value.ToFloatArray(true);
                 value.ToFloatArray(false);
             });
@@ -1046,19 +1012,8 @@ namespace NProtocol.Test
             ];
 
             //小端序
-            double f1 = BitConverter.ToDouble([0x40, 0x09, 0x1e, 0x18, 0x51, 0x1b, 0x14, 0x1f], 0);
-            double f2 = BitConverter.ToDouble([0x40, 0x89, 0x7e, 0x68, 0x51, 0x4b, 0x34, 0x2f], 0);
-
-            double[] real = [f1, f2];
-            var result1 = value.ToDoubleArray(true);
-            for (int i = 0; i < real.Length; i++)
-            {
-                Assert.AreEqual(real[i], result1[i]);
-            }
-
-            //大端序
-            f1 = BitConverter.ToDouble([
-                0x1f,
+            double f1 = BitConverter.ToDouble([
+                   0x1f,
                 0x14,
                 0x1b,
                 0x51,
@@ -1066,7 +1021,7 @@ namespace NProtocol.Test
                 0x1e,
                 0x09,
                 0x40], 0);
-            f2 = BitConverter.ToDouble([
+            double f2 = BitConverter.ToDouble([
                 0x2f,
                 0x34,
                 0x4b,
@@ -1075,6 +1030,16 @@ namespace NProtocol.Test
                 0x7e,
                 0x89,
                 0x40], 0);
+            double[] real = [f1, f2];
+            var result1 = value.ToDoubleArray(true);
+            for (int i = 0; i < real.Length; i++)
+            {
+                Assert.AreEqual(real[i], result1[i]);
+            }
+
+            //大端序
+            f1 = BitConverter.ToDouble([0x40, 0x09, 0x1e, 0x18, 0x51, 0x1b, 0x14, 0x1f], 0);
+            f2 = BitConverter.ToDouble([0x40, 0x89, 0x7e, 0x68, 0x51, 0x4b, 0x34, 0x2f], 0);
             real = [f1, f2];
             var result2 = value.ToDoubleArray(false);
             for (int i = 0; i < real.Length; i++)
@@ -1086,14 +1051,6 @@ namespace NProtocol.Test
             Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             {
                 byte[] value = [0x40];
-                value.ToDoubleArray(true);
-                value.ToDoubleArray(false);
-            });
-
-            //数组长度为8的倍数
-            Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
-            {
-                byte[] value = [0x40, 0x09, 0x1e, 0x18, 0x51, 0x1b, 0x14, 0x1f, 0x44];
                 value.ToDoubleArray(true);
                 value.ToDoubleArray(false);
             });
@@ -1123,8 +1080,25 @@ namespace NProtocol.Test
             ];
 
             //小端序
-            double f1 = BitConverter.ToInt64([0x40, 0x09, 0x1e, 0x18, 0x51, 0x1b, 0x14, 0x1f], 0);
-            double f2 = BitConverter.ToInt64([0x40, 0x89, 0x7e, 0x68, 0x51, 0x4b, 0x34, 0x2f], 0);
+            double f1 = BitConverter.ToInt64([
+                0x1f,
+                0x14,
+                0x1b,
+                0x51,
+                0x18,
+                0x1e,
+                0x09,
+                0x40], 0);
+            double f2 = BitConverter.ToInt64([
+                0x2f,
+                0x34,
+                0x4b,
+                0x51,
+                0x68,
+                0x7e,
+                0x89,
+                0x40], 0);
+
 
             double[] real = [f1, f2];
             var result1 = value.ToInt64Array(true);
@@ -1134,24 +1108,8 @@ namespace NProtocol.Test
             }
 
             //大端序
-            f1 = BitConverter.ToInt64([
-                0x1f,
-                0x14,
-                0x1b,
-                0x51,
-                0x18,
-                0x1e,
-                0x09,
-                0x40], 0);
-            f2 = BitConverter.ToInt64([
-                0x2f,
-                0x34,
-                0x4b,
-                0x51,
-                0x68,
-                0x7e,
-                0x89,
-                0x40], 0);
+            f1 = BitConverter.ToInt64([0x40, 0x09, 0x1e, 0x18, 0x51, 0x1b, 0x14, 0x1f], 0);
+            f2 = BitConverter.ToInt64([0x40, 0x89, 0x7e, 0x68, 0x51, 0x4b, 0x34, 0x2f], 0);
             real = [f1, f2];
             var result2 = value.ToInt64Array(false);
             for (int i = 0; i < real.Length; i++)
@@ -1163,14 +1121,6 @@ namespace NProtocol.Test
             Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
             {
                 byte[] value = [0x40];
-                value.ToInt64Array(true);
-                value.ToInt64Array(false);
-            });
-
-            //数组长度为8的倍数
-            Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
-            {
-                byte[] value = [0x40, 0x09, 0x1e, 0x18, 0x51, 0x1b, 0x14, 0x1f, 0x44];
                 value.ToInt64Array(true);
                 value.ToInt64Array(false);
             });
@@ -1200,8 +1150,25 @@ namespace NProtocol.Test
             ];
 
             //小端序
-            double f1 = BitConverter.ToUInt64([0x40, 0x09, 0x1e, 0x18, 0x51, 0x1b, 0x14, 0x1f], 0);
-            double f2 = BitConverter.ToUInt64([0x40, 0x89, 0x7e, 0x68, 0x51, 0x4b, 0x34, 0x2f], 0);
+            double f1 = BitConverter.ToUInt64([
+                0x1f,
+                0x14,
+                0x1b,
+                0x51,
+                0x18,
+                0x1e,
+                0x09,
+                0x40], 0);
+            double f2 = BitConverter.ToUInt64([
+                0x2f,
+                0x34,
+                0x4b,
+                0x51,
+                0x68,
+                0x7e,
+                0x89,
+                0x40], 0);
+
 
             double[] real = [f1, f2];
             var result1 = value.ToUInt64Array(true);
@@ -1211,24 +1178,8 @@ namespace NProtocol.Test
             }
 
             //大端序
-            f1 = BitConverter.ToUInt64([
-                0x1f,
-                0x14,
-                0x1b,
-                0x51,
-                0x18,
-                0x1e,
-                0x09,
-                0x40], 0);
-            f2 = BitConverter.ToUInt64([
-                0x2f,
-                0x34,
-                0x4b,
-                0x51,
-                0x68,
-                0x7e,
-                0x89,
-                0x40], 0);
+            f1 = BitConverter.ToUInt64([0x40, 0x09, 0x1e, 0x18, 0x51, 0x1b, 0x14, 0x1f], 0);
+            f2 = BitConverter.ToUInt64([0x40, 0x89, 0x7e, 0x68, 0x51, 0x4b, 0x34, 0x2f], 0);
             real = [f1, f2];
             var result2 = value.ToUInt64Array(false);
             for (int i = 0; i < real.Length; i++)
@@ -1243,30 +1194,22 @@ namespace NProtocol.Test
                 value.ToUInt64Array(true);
                 value.ToUInt64Array(false);
             });
-
-            //数组长度为8的倍数
-            Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
-            {
-                byte[] value = [0x40, 0x09, 0x1e, 0x18, 0x51, 0x1b, 0x14, 0x1f, 0x44];
-                value.ToUInt64Array(true);
-                value.ToUInt64Array(false);
-            });
         }
 
         [TestMethod]
         public void To_Short_ArrayFromBytes_Test()
         {
-            var buf = new byte[] { 0x01, 0xFF };
+            var buf = new byte[] { 0x01, 0x7F };
             short[] actual = buf.ToValueArrayFromBytes<short>(true);
-            var expected = new short[] { 0x01FF };
+            var expected = new short[] { 0x7F01 };
             CollectionAssert.AreEqual(expected, actual);
         }
         [TestMethod]
         public void To_UShort_ArrayFromBytes_Test()
         {
-            var buf = new byte[] { 0x01, 0xFF };
+            var buf = new byte[] { 0x01, 0x7F };
             ushort[] actual = buf.ToValueArrayFromBytes<ushort>(true);
-            var expected = new ushort[] { 0x01FF };
+            var expected = new ushort[] { 0x7F01 };
             CollectionAssert.AreEqual(expected, actual);
         }
         [TestMethod]

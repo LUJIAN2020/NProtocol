@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NProtocol.Base;
@@ -158,14 +158,14 @@ namespace NProtocol.Protocols.S7
         /// </summary>
         /// <param name="items">Address collection, key = address, value = read length</param>
         /// <returns></returns>
-        public Result<IEnumerable<MultipleItem>> ReadMultipleVars(IEnumerable<MultipleItem> items)
+        public IEnumerable<MultipleItem> ReadMultipleVars(IEnumerable<MultipleItem> items)
         {
             return EnqueueExecute(() =>
             {
                 ValidateWriteMultipleItems(items);
                 var sendData = GetMultipleVarsPacket(items);
                 var result = NoLockExecute(sendData);
-                var receivedData = result.ReceivedData;
+                var receivedData = result;
                 byte itemCount = receivedData[20];
                 var payload = receivedData.Slice(21);
                 int offset = 0;
@@ -197,7 +197,7 @@ namespace NProtocol.Protocols.S7
                         offset += 4;
                     }
                 }
-                return result.ToResult(items);
+                return items;
             });
         }
 
@@ -206,14 +206,14 @@ namespace NProtocol.Protocols.S7
         /// </summary>
         /// <param name="items">Parameters</param>
         /// <returns>Returns multiple defined parameters</returns>
-        public Result<IEnumerable<MultipleItem>> WriteMultipleVars(IEnumerable<MultipleItem> items)
+        public IEnumerable<MultipleItem> WriteMultipleVars(IEnumerable<MultipleItem> items)
         {
             return EnqueueExecute(() =>
             {
                 ValidateWriteMultipleItems(items, true);
                 var sendData = GetMultipleVarsPacket(items, false);
                 var result = NoLockExecute(sendData);
-                var receivedData = result.ReceivedData;
+                var receivedData = result;
                 byte itemCount = receivedData[20];
                 int no = 1;
                 foreach (var parameter in items)
@@ -221,7 +221,7 @@ namespace NProtocol.Protocols.S7
                     parameter.ReturnCode = (S7CommReturnCode)receivedData[20 + no];
                     no++;
                 }
-                return result.ToResult(items);
+                return items;
             });
         }
 

@@ -1,11 +1,10 @@
-﻿using System;
-using System.Linq;
-using System.Text;
-using NProtocol.Base;
 using NProtocol.Extensions;
 using NProtocol.Protocols.S7.Enums;
 using NProtocol.Protocols.S7.Extensions;
 using NProtocol.Protocols.S7.StructType;
+using System;
+using System.Linq;
+using System.Text;
 
 namespace NProtocol.Protocols.S7
 {
@@ -60,7 +59,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="count"></param>
         /// <returns></returns>
-        private Result<byte[]> ReadBytes(
+        private byte[] ReadBytes(
             S7MemoryAreaType areaType,
             ushort db,
             int wordAddress,
@@ -69,7 +68,7 @@ namespace NProtocol.Protocols.S7
             S7VarType varType = S7VarType.Byte
         )
         {
-            return EnqueueExecute(() =>
+            return EnqueueExecute<byte[]>(() =>
             {
                 var sendData = GetReadVarPacket(
                     areaType,
@@ -80,11 +79,10 @@ namespace NProtocol.Protocols.S7
                     count
                 );
                 var result = NoLockExecute(sendData);
-                var receivedData = result.ReceivedData;
-                int recLen = receivedData[23] * 256 + receivedData[24];
-                recLen = GetReceivePaloadDataLength(receivedData[22], recLen);
-                var data = receivedData.Slice(25);
-                return result.ToResult(data);
+                int recLen = result[23] * 256 + result[24];
+                recLen = GetReceivePaloadDataLength(result[22], recLen);
+                var data = result.Slice(25);
+                return data;
             });
         }
 
@@ -95,7 +93,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="count"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
-        private Result<byte[]> ReadBytes(S7Addresss item, ushort count)
+        private byte[] ReadBytes(S7Addresss item, ushort count)
         {
             return ReadBytes(item.AreaType, item.DbNumber, item.WordAddress, count);
         }
@@ -106,7 +104,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="address">Starting address in string format</param>
         /// <param name="count">Length of data to read</param>
         /// <returns>Execution result in generic form</returns>
-        public Result<byte[]> ReadBytes(string address, ushort count)
+        public byte[] ReadBytes(string address, ushort count)
         {
             var item = new S7Addresss(address);
             return ReadBytes(item, count);
@@ -118,11 +116,10 @@ namespace NProtocol.Protocols.S7
         /// <param name="address">Address to read from</param>
         /// <returns>Byte value</returns>
         /// <exception cref="ArgumentNullException">Thrown when address is null</exception>
-        public Result<byte> ReadByte(string address)
+        public byte ReadByte(string address)
         {
             var result = ReadBytes(address, 1);
-            var first = result.Value.FirstOrDefault();
-            return result.ToResult(first);
+            return result[0];
         }
 
         /// <summary>
@@ -131,7 +128,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="address">String address</param>
         /// <param name="count">Total number of bits to read</param>
         /// <returns>Result of the read operation</returns>
-        public Result<bool[]> ReadBooleans(string address, ushort count)
+        public bool[] ReadBooleans(string address, ushort count)
         {
             var item = new S7Addresss(address);
             int fistBitLen = 8 - item.BitAddress;
@@ -139,8 +136,7 @@ namespace NProtocol.Protocols.S7
             int byteLength = lastBitLen % 8 > 0 ? 1 + lastBitLen / 8 + 1 : 1 + lastBitLen / 8;
             //为了减少读的频次，全部按字节进行读数据
             var result = ReadBytes(item, (ushort)byteLength);
-            var bs = result.Value.ToBooleans().Slice(item.BitAddress, count);
-            return result.ToResult(bs);
+            return result.ToBooleans().Slice(item.BitAddress, count);
         }
 
         /// <summary>
@@ -148,14 +144,13 @@ namespace NProtocol.Protocols.S7
         /// </summary>
         /// <param name="address">String address</param>
         /// <returns>Execution result</returns>
-        public Result<bool> ReadBoolean(string address)
+        public bool ReadBoolean(string address)
         {
             var result = ReadBooleans(address, 1);
-            var b = result.Value.FirstOrDefault();
-            return result.ToResult(b);
+            return result[0];
         }
 
-        private Result<bool> ReadBoolean(
+        private bool ReadBoolean(
             S7MemoryAreaType areaType,
             ushort db,
             int wordAddress,
@@ -180,10 +175,9 @@ namespace NProtocol.Protocols.S7
                     1
                 );
                 var result = NoLockExecute(sendData);
-                var receivedData = result.ReceivedData;
-                var payload = receivedData.Slice(25);
+                var payload = result.Slice(25);
                 bool b = ((payload.FirstOrDefault() >> bitAddress) & 1) == 1;
-                return result.ToResult(b);
+                return b;
             });
         }
 
@@ -193,12 +187,12 @@ namespace NProtocol.Protocols.S7
         /// <param name="address"></param>
         /// <param name="count"></param>
         /// <returns></returns>
-        public Result<ushort[]> ReadWords(string address, byte count)
+        public ushort[] ReadWords(string address, byte count)
         {
             const byte byteLength = 2;
             var result = ReadBytes(address, (ushort)(count * byteLength));
-            var values = result.Value.ToUInt16Array();
-            return result.ToResult(values);
+            var values = result.ToUInt16Array();
+            return values;
         }
 
         /// <summary>
@@ -206,11 +200,10 @@ namespace NProtocol.Protocols.S7
         /// </summary>
         /// <param name="address"></param>
         /// <returns></returns>
-        public Result<ushort> ReadWord(string address)
+        public ushort ReadWord(string address)
         {
             var result = ReadWords(address, 1);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            return result[0];
         }
 
         /// <summary>
@@ -219,12 +212,12 @@ namespace NProtocol.Protocols.S7
         /// <param name="address"></param>
         /// <param name="count"></param>
         /// <returns></returns>
-        public Result<uint[]> ReadDWords(string address, byte count)
+        public uint[] ReadDWords(string address, byte count)
         {
             const byte byteLength = 4;
             var result = ReadBytes(address, (ushort)(count * byteLength));
-            var value = result.Value.ToUInt32Array();
-            return result.ToResult(value);
+            var value = result.ToUInt32Array();
+            return value;
         }
 
         /// <summary>
@@ -232,11 +225,11 @@ namespace NProtocol.Protocols.S7
         /// </summary>
         /// <param name="address"></param>
         /// <returns></returns>
-        public Result<uint> ReadDWord(string address)
+        public uint ReadDWord(string address)
         {
             var result = ReadDWords(address, 1);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            var value = result.FirstOrDefault();
+            return value;
         }
 
         /// <summary>
@@ -245,12 +238,12 @@ namespace NProtocol.Protocols.S7
         /// <param name="address"></param>
         /// <param name="count"></param>
         /// <returns></returns>
-        public Result<short[]> ReadInts(string address, byte count)
+        public short[] ReadInts(string address, byte count)
         {
             const byte byteLength = 2;
             var result = ReadBytes(address, (ushort)(count * byteLength));
-            var values = result.Value.ToInt16Array();
-            return result.ToResult(values);
+            var values = result.ToInt16Array();
+            return values;
         }
 
         /// <summary>
@@ -258,11 +251,11 @@ namespace NProtocol.Protocols.S7
         /// </summary>
         /// <param name="address"></param>
         /// <returns></returns>
-        public Result<short> ReadInt(string address)
+        public short ReadInt(string address)
         {
             var result = ReadInts(address, 1);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            var value = result.FirstOrDefault();
+            return value;
         }
 
         /// <summary>
@@ -271,12 +264,12 @@ namespace NProtocol.Protocols.S7
         /// <param name="address"></param>
         /// <param name="count"></param>
         /// <returns></returns>
-        public Result<int[]> ReadDInts(string address, byte count)
+        public int[] ReadDInts(string address, byte count)
         {
             const byte byteLength = 4;
             var result = ReadBytes(address, (ushort)(count * byteLength));
-            var values = result.Value.ToInt32Array();
-            return result.ToResult(values);
+            var values = result.ToInt32Array();
+            return values;
         }
 
         /// <summary>
@@ -284,11 +277,11 @@ namespace NProtocol.Protocols.S7
         /// </summary>
         /// <param name="address"></param>
         /// <returns></returns>
-        public Result<int> ReadDInt(string address)
+        public int ReadDInt(string address)
         {
             var result = ReadDInts(address, 1);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            var value = result.FirstOrDefault();
+            return value;
         }
 
         /// <summary>
@@ -297,12 +290,12 @@ namespace NProtocol.Protocols.S7
         /// <param name="address"></param>
         /// <param name="count"></param>
         /// <returns></returns>
-        public Result<float[]> ReadReals(string address, byte count)
+        public float[] ReadReals(string address, byte count)
         {
             const byte byteLength = 4;
             var result = ReadBytes(address, (ushort)(count * byteLength));
-            var values = result.Value.ToFloatArray();
-            return result.ToResult(values);
+            var values = result.ToFloatArray();
+            return values;
         }
 
         /// <summary>
@@ -310,11 +303,11 @@ namespace NProtocol.Protocols.S7
         /// </summary>
         /// <param name="address"></param>
         /// <returns></returns>
-        public Result<float> ReadReal(string address)
+        public float ReadReal(string address)
         {
             var result = ReadReals(address, 1);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            var value = result.FirstOrDefault();
+            return value;
         }
 
         /// <summary>
@@ -325,7 +318,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="count"></param>
         /// <returns></returns>
-        public Result<double[]> ReadLReals(
+        public double[] ReadLReals(
             S7MemoryAreaType areaType,
             ushort db,
             int wordAddress,
@@ -334,8 +327,8 @@ namespace NProtocol.Protocols.S7
         {
             const byte byteLength = 8;
             var result = ReadBytes(areaType, db, wordAddress, (ushort)(count * byteLength));
-            var values = result.Value.ToDoubleArray();
-            return result.ToResult(values);
+            var values = result.ToDoubleArray();
+            return values;
         }
 
         /// <summary>
@@ -345,11 +338,11 @@ namespace NProtocol.Protocols.S7
         /// <param name="db"></param>
         /// <param name="wordAddress"></param>
         /// <returns></returns>
-        public Result<double> ReadLReal(S7MemoryAreaType areaType, ushort db, int wordAddress)
+        public double ReadLReal(S7MemoryAreaType areaType, ushort db, int wordAddress)
         {
             var result = ReadLReals(areaType, db, wordAddress, 1);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            var value = result.FirstOrDefault();
+            return value;
         }
 
         /// <summary>
@@ -360,7 +353,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="stringLength"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentOutOfRangeException"></exception>
-        public Result<string> ReadS7StringFromDataBlock(
+        public string ReadS7StringFromDataBlock(
             ushort dbNumber,
             ushort address,
             byte stringLength
@@ -373,8 +366,8 @@ namespace NProtocol.Protocols.S7
                     $"Read the maximum string length of {S7StringExtension.S7StringMaximumLength}"
                 );
             var result = ReadStringFromDataBlock(dbNumber, address, (ushort)(stringLength + 2));
-            string str = result.Value.ToS7String();
-            return result.ToResult(str);
+            string str = result.ToS7String();
+            return str;
         }
 
         /// <summary>
@@ -385,7 +378,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="stringLength"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentOutOfRangeException"></exception>
-        public Result<string> ReadS7WStringFromDataBlock(
+        public string ReadS7WStringFromDataBlock(
             ushort dbNumber,
             ushort address,
             ushort stringLength
@@ -398,8 +391,8 @@ namespace NProtocol.Protocols.S7
                     $"Read the maximum string length of {S7StringExtension.S7WStringMaximumLength}"
                 );
             var result = ReadStringFromDataBlock(dbNumber, address, (ushort)(stringLength * 2 + 4));
-            string str = result.Value.ToS7WString();
-            return result.ToResult(str);
+            string str = result.ToS7WString();
+            return str;
         }
 
         /// <summary>
@@ -408,13 +401,13 @@ namespace NProtocol.Protocols.S7
         /// <param name="dbNumber"></param>
         /// <param name="address"></param>
         /// <returns></returns>
-        public Result<char> ReadS7CharFromDataBlock(ushort dbNumber, ushort address)
+        public char ReadS7CharFromDataBlock(ushort dbNumber, ushort address)
         {
             var result = ReadStringFromDataBlock(dbNumber, address, 1);
-            var payload = result.Value;
+            var payload = result;
             var str = Encoding.ASCII.GetString(payload);
             char c = str.Length > 0 ? str[0] : char.MinValue;
-            return result.ToResult(c);
+            return c;
         }
 
         /// <summary>
@@ -423,12 +416,11 @@ namespace NProtocol.Protocols.S7
         /// <param name="dbNumber"></param>
         /// <param name="address"></param>
         /// <returns></returns>
-        public Result<string> ReadS7WCharFromDataBlock(ushort dbNumber, ushort address)
+        public string ReadS7WCharFromDataBlock(ushort dbNumber, ushort address)
         {
             var result = ReadStringFromDataBlock(dbNumber, address, 2);
-            var payload = result.Value;
-            var str = Encoding.BigEndianUnicode.GetString(payload);
-            return result.ToResult(str);
+            var str = Encoding.BigEndianUnicode.GetString(result);
+            return str;
         }
 
         /// <summary>
@@ -438,7 +430,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="address"></param>
         /// <param name="count"></param>
         /// <returns></returns>
-        private Result<byte[]> ReadStringFromDataBlock(
+        private byte[] ReadStringFromDataBlock(
             ushort dbNumber,
             ushort address,
             ushort count
@@ -455,9 +447,8 @@ namespace NProtocol.Protocols.S7
                     count
                 );
                 var result = NoLockExecute(sendData);
-                var receivedData = result.ReceivedData;
-                var values = receivedData.Slice(25);
-                return result.ToResult(values);
+                var values = result.Slice(25);
+                return values;
             });
         }
 
@@ -485,7 +476,7 @@ namespace NProtocol.Protocols.S7
                     startAddress + len * i,
                     (ushort)len
                 );
-                var payload = result.Value;
+                var payload = result;
                 var obj = S7StructType.ToStruct(type, payload);
                 if (obj is null)
                     throw new ArgumentNullException(nameof(obj));
@@ -517,7 +508,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="bitAddr"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentException"></exception>
-        public Result<T[]> ReadDataBlock<T>(
+        public T[] ReadDataBlock<T>(
             ushort dbNumber,
             ushort wordAddr,
             ushort count,
@@ -529,135 +520,135 @@ namespace NProtocol.Protocols.S7
             switch (t)
             {
                 case bool:
-                {
-                    int byteLength =
-                        (bitAddr + count) % 8 > 0
-                            ? (bitAddr + count) / 8 + 1
-                            : (bitAddr + count) / 8;
-                    var result = ReadBytes(
-                        S7MemoryAreaType.DataBlock,
-                        dbNumber,
-                        wordAddr,
-                        (ushort)byteLength
-                    );
-                    var values = result.Value;
-                    var bs = values.ToBooleans().Slice(bitAddr, count);
-                    if (bs is T[] val)
-                        return result.ToResult(val);
-                    break;
-                }
+                    {
+                        int byteLength =
+                            (bitAddr + count) % 8 > 0
+                                ? (bitAddr + count) / 8 + 1
+                                : (bitAddr + count) / 8;
+                        var result = ReadBytes(
+                            S7MemoryAreaType.DataBlock,
+                            dbNumber,
+                            wordAddr,
+                            (ushort)byteLength
+                        );
+                        var values = result;
+                        var bs = values.ToBooleans().Slice(bitAddr, count);
+                        if (bs is T[] val)
+                            return val;
+                        break;
+                    }
                 case short:
-                {
-                    const byte byteLength = 2;
-                    var result = ReadBytes(
-                        S7MemoryAreaType.DataBlock,
-                        dbNumber,
-                        wordAddr,
-                        (ushort)(count * byteLength)
-                    );
-                    var buffer = result.Value.ToInt16Array();
-                    if (buffer is T[] val)
-                        return result.ToResult(val);
-                    break;
-                }
+                    {
+                        const byte byteLength = 2;
+                        var result = ReadBytes(
+                            S7MemoryAreaType.DataBlock,
+                            dbNumber,
+                            wordAddr,
+                            (ushort)(count * byteLength)
+                        );
+                        var buffer = result.ToInt16Array();
+                        if (buffer is T[] val)
+                            return val;
+                        break;
+                    }
                 case ushort:
-                {
-                    const byte byteLength = 2;
-                    var result = ReadBytes(
-                        S7MemoryAreaType.DataBlock,
-                        dbNumber,
-                        wordAddr,
-                        (ushort)(count * byteLength)
-                    );
-                    var buffer = result.Value.ToUInt16Array();
-                    if (buffer is T[] val)
-                        return result.ToResult(val);
-                    break;
-                }
+                    {
+                        const byte byteLength = 2;
+                        var result = ReadBytes(
+                            S7MemoryAreaType.DataBlock,
+                            dbNumber,
+                            wordAddr,
+                            (ushort)(count * byteLength)
+                        );
+                        var buffer = result.ToUInt16Array();
+                        if (buffer is T[] val)
+                            return val;
+                        break;
+                    }
                 case int:
-                {
-                    const byte byteLength = 4;
-                    var result = ReadBytes(
-                        S7MemoryAreaType.DataBlock,
-                        dbNumber,
-                        wordAddr,
-                        (ushort)(count * byteLength)
-                    );
-                    var buffer = result.Value.ToInt32Array();
-                    if (buffer is T[] val)
-                        return result.ToResult(val);
-                    break;
-                }
+                    {
+                        const byte byteLength = 4;
+                        var result = ReadBytes(
+                            S7MemoryAreaType.DataBlock,
+                            dbNumber,
+                            wordAddr,
+                            (ushort)(count * byteLength)
+                        );
+                        var buffer = result.ToInt32Array();
+                        if (buffer is T[] val)
+                            return val;
+                        break;
+                    }
                 case uint:
-                {
-                    const byte byteLength = 4;
-                    var result = ReadBytes(
-                        S7MemoryAreaType.DataBlock,
-                        dbNumber,
-                        wordAddr,
-                        (ushort)(count * byteLength)
-                    );
-                    var buffer = result.Value.ToUInt32Array();
-                    if (buffer is T[] val)
-                        return result.ToResult(val);
-                    break;
-                }
+                    {
+                        const byte byteLength = 4;
+                        var result = ReadBytes(
+                            S7MemoryAreaType.DataBlock,
+                            dbNumber,
+                            wordAddr,
+                            (ushort)(count * byteLength)
+                        );
+                        var buffer = result.ToUInt32Array();
+                        if (buffer is T[] val)
+                            return val;
+                        break;
+                    }
                 case long:
-                {
-                    const byte byteLength = 8;
-                    var result = ReadBytes(
-                        S7MemoryAreaType.DataBlock,
-                        dbNumber,
-                        wordAddr,
-                        (ushort)(count * byteLength)
-                    );
-                    var buffer = result.Value.ToInt64Array();
-                    if (buffer is T[] val)
-                        return result.ToResult(val);
-                    break;
-                }
+                    {
+                        const byte byteLength = 8;
+                        var result = ReadBytes(
+                            S7MemoryAreaType.DataBlock,
+                            dbNumber,
+                            wordAddr,
+                            (ushort)(count * byteLength)
+                        );
+                        var buffer = result.ToInt64Array();
+                        if (buffer is T[] val)
+                            return val;
+                        break;
+                    }
                 case ulong:
-                {
-                    const byte byteLength = 8;
-                    var result = ReadBytes(
-                        S7MemoryAreaType.DataBlock,
-                        dbNumber,
-                        wordAddr,
-                        (ushort)(count * byteLength)
-                    );
-                    var buffer = result.Value.ToUInt64Array();
-                    if (buffer is T[] val)
-                        return result.ToResult(val);
-                    break;
-                }
+                    {
+                        const byte byteLength = 8;
+                        var result = ReadBytes(
+                            S7MemoryAreaType.DataBlock,
+                            dbNumber,
+                            wordAddr,
+                            (ushort)(count * byteLength)
+                        );
+                        var buffer = result.ToUInt64Array();
+                        if (buffer is T[] val)
+                            return val;
+                        break;
+                    }
                 case float:
-                {
-                    const byte byteLength = 4;
-                    var result = ReadBytes(
-                        S7MemoryAreaType.DataBlock,
-                        dbNumber,
-                        wordAddr,
-                        (ushort)(count * byteLength)
-                    );
-                    var buffer = result.Value.ToFloatArray();
-                    if (buffer is T[] val)
-                        return result.ToResult(val);
-                    break;
-                }
+                    {
+                        const byte byteLength = 4;
+                        var result = ReadBytes(
+                            S7MemoryAreaType.DataBlock,
+                            dbNumber,
+                            wordAddr,
+                            (ushort)(count * byteLength)
+                        );
+                        var buffer = result.ToFloatArray();
+                        if (buffer is T[] val)
+                            return val;
+                        break;
+                    }
                 case double:
-                {
-                    const byte byteLength = 8;
-                    var result = ReadBytes(
-                        S7MemoryAreaType.DataBlock,
-                        dbNumber,
-                        wordAddr,
-                        (ushort)(count * byteLength)
-                    );
-                    var buffer = result.Value.ToDoubleArray();
-                    if (buffer is T[] val)
-                        return result.ToResult(val);
-                    break;
-                }
+                    {
+                        const byte byteLength = 8;
+                        var result = ReadBytes(
+                            S7MemoryAreaType.DataBlock,
+                            dbNumber,
+                            wordAddr,
+                            (ushort)(count * byteLength)
+                        );
+                        var buffer = result.ToDoubleArray();
+                        if (buffer is T[] val)
+                            return val;
+                        break;
+                    }
                 default:
                     var type = t.GetType();
                     if (!type.IsPrimitive && !type.IsEnum && type.IsValueType)
@@ -679,12 +670,12 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddr"></param>
         /// <param name="bitAddr"></param>
         /// <returns></returns>
-        public Result<T> ReadDataBlock<T>(ushort dbNumber, ushort wordAddr, byte bitAddr = 0)
+        public T ReadDataBlock<T>(ushort dbNumber, ushort wordAddr, byte bitAddr = 0)
             where T : struct
         {
             var result = ReadDataBlock<T>(dbNumber, wordAddr, 1, bitAddr);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            var value = result.FirstOrDefault();
+            return value;
         }
 
         /// <summary>
@@ -698,7 +689,7 @@ namespace NProtocol.Protocols.S7
         /// Range: T#-24d_20h_31m_23s_648ms to T#24d_20h_31m_23s_647ms
         /// Storage format: -2,147,483,648 ms to +2,147,483,647 ms
         /// </returns>
-        public Result<TimeSpan[]> ReadTimes(
+        public TimeSpan[] ReadTimes(
             S7MemoryAreaType areaType,
             ushort db,
             int wordAddress,
@@ -707,8 +698,8 @@ namespace NProtocol.Protocols.S7
         {
             const byte byteLength = 4;
             var result = ReadBytes(areaType, db, wordAddress, (ushort)(count * byteLength));
-            var value = result.Value.ToTimes();
-            return result.ToResult(value);
+            var value = result.ToTimes();
+            return value;
         }
 
         /// <summary>
@@ -721,11 +712,10 @@ namespace NProtocol.Protocols.S7
         /// Range: T#-24d_20h_31m_23s_648ms to T#24d_20h_31m_23s_647ms
         /// Storage format: -2,147,483,648 ms to +2,147,483,647 ms
         /// </returns>
-        public Result<TimeSpan> ReadTime(S7MemoryAreaType areaType, ushort db, int wordAddress)
+        public TimeSpan ReadTime(S7MemoryAreaType areaType, ushort db, int wordAddress)
         {
             var result = ReadTimes(areaType, db, wordAddress, 1);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            return result[0];
         }
 
         /// <summary>
@@ -736,7 +726,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="count"></param>
         /// <returns></returns>
-        public Result<TimeSpan[]> ReadLTimes(
+        public TimeSpan[] ReadLTimes(
             S7MemoryAreaType areaType,
             ushort db,
             int wordAddress,
@@ -745,8 +735,8 @@ namespace NProtocol.Protocols.S7
         {
             const byte byteLength = 8;
             var result = ReadBytes(areaType, db, wordAddress, (ushort)(count * byteLength));
-            var value = result.Value.ToLTimes();
-            return result.ToResult(value);
+            var value = result.ToLTimes();
+            return value;
         }
 
         /// <summary>
@@ -756,11 +746,11 @@ namespace NProtocol.Protocols.S7
         /// <param name="db"></param>
         /// <param name="wordAddress"></param>
         /// <returns></returns>
-        public Result<TimeSpan> ReadLTime(S7MemoryAreaType areaType, ushort db, int wordAddress)
+        public TimeSpan ReadLTime(S7MemoryAreaType areaType, ushort db, int wordAddress)
         {
             var result = ReadLTimes(areaType, db, wordAddress, 1);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            var value = result.FirstOrDefault();
+            return value;
         }
 
         /// <summary>
@@ -771,7 +761,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="count"></param>
         /// <returns></returns>
-        public Result<DateTime[]> ReadDateAndTimes(
+        public DateTime[] ReadDateAndTimes(
             S7MemoryAreaType areaType,
             ushort db,
             int wordAddress,
@@ -780,13 +770,13 @@ namespace NProtocol.Protocols.S7
         {
             const byte byteLength = 8;
             var result = ReadBytes(areaType, db, wordAddress, (ushort)(count * byteLength));
-            var payload = result.Value;
+            var payload = result;
             var dts = new DateTime[payload.Length / byteLength];
             for (int i = 0; i < payload.Length; i += 8)
             {
                 dts[i / byteLength] = payload.Slice(i, byteLength).ToDateTime();
             }
-            return result.ToResult(dts);
+            return dts;
         }
 
         /// <summary>
@@ -796,15 +786,15 @@ namespace NProtocol.Protocols.S7
         /// <param name="db"></param>
         /// <param name="wordAddress"></param>
         /// <returns></returns>
-        public Result<DateTime> ReadDateAndTime(
+        public DateTime ReadDateAndTime(
             S7MemoryAreaType areaType,
             ushort db,
             int wordAddress
         )
         {
             var resul = ReadDateAndTimes(areaType, db, wordAddress, 1);
-            var value = resul.Value.FirstOrDefault();
-            return resul.ToResult(value);
+            var value = resul[0];
+            return value;
         }
 
         /// <summary>
@@ -815,7 +805,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="count"></param>
         /// <returns>Range: TOD#0:0:0.0 to TOD#23:59:59.999</returns>
-        public Result<TimeSpan[]> ReadTimeOfDays(
+        public TimeSpan[] ReadTimeOfDays(
             S7MemoryAreaType areaType,
             ushort db,
             int wordAddress,
@@ -824,13 +814,13 @@ namespace NProtocol.Protocols.S7
         {
             const byte byteLength = 4;
             var result = ReadBytes(areaType, db, wordAddress, (ushort)(count * byteLength));
-            var payload = result.Value;
+            var payload = result;
             var ts = new TimeSpan[count];
             for (int i = 0; i < payload.Length; i += byteLength)
             {
                 ts[i / byteLength] = payload.Slice(i, byteLength).ToTimeOfDay();
             }
-            return result.ToResult(ts);
+            return ts;
         }
 
         /// <summary>
@@ -841,7 +831,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="count"></param>
         /// <returns></returns>
-        public Result<TimeSpan[]> ReadLTimeOfDays(
+        public TimeSpan[] ReadLTimeOfDays(
             S7MemoryAreaType areaType,
             ushort db,
             int wordAddress,
@@ -850,13 +840,13 @@ namespace NProtocol.Protocols.S7
         {
             const byte byteLength = 8;
             var result = ReadBytes(areaType, db, wordAddress, (ushort)(count * byteLength));
-            var payload = result.Value;
+            var payload = result;
             var ts = new TimeSpan[count];
             for (int i = 0; i < payload.Length; i += byteLength)
             {
                 ts[i / byteLength] = payload.Slice(i, byteLength).ToLTimeOfDay();
             }
-            return result.ToResult(ts);
+            return ts;
         }
 
         /// <summary>
@@ -866,15 +856,15 @@ namespace NProtocol.Protocols.S7
         /// <param name="db"></param>
         /// <param name="wordAddress"></param>
         /// <returns></returns>
-        public Result<TimeSpan> ReadLTimeOfDay(
+        public TimeSpan ReadLTimeOfDay(
             S7MemoryAreaType areaType,
             ushort db,
             int wordAddress
         )
         {
             var result = ReadLTimeOfDays(areaType, db, wordAddress, 1);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            var value = result[0];
+            return value;
         }
 
         /// <summary>
@@ -885,7 +875,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="count"></param>
         /// <returns>Range: DTL#1970-01-01-00:00:00.0 to DTL#2262-04-11-23:47:16.854775807</returns>
-        public Result<DateTime[]> ReadDtls(
+        public DateTime[] ReadDtls(
             S7MemoryAreaType areaType,
             ushort db,
             int wordAddress,
@@ -894,13 +884,13 @@ namespace NProtocol.Protocols.S7
         {
             const byte byteLength = 12;
             var result = ReadBytes(areaType, db, wordAddress, (ushort)(count * byteLength));
-            var payload = result.Value;
+            var payload = result;
             var dts = new DateTime[payload.Length / byteLength];
             for (int i = 0; i < payload.Length; i += byteLength)
             {
                 dts[i / byteLength] = payload.Slice(i, byteLength).ToDtl();
             }
-            return result.ToResult(dts);
+            return dts;
         }
 
         /// <summary>
@@ -910,11 +900,11 @@ namespace NProtocol.Protocols.S7
         /// <param name="db"></param>
         /// <param name="wordAddress"></param>
         /// <returns></returns>
-        public Result<DateTime> ReadDtl(S7MemoryAreaType areaType, ushort db, int wordAddress)
+        public DateTime ReadDtl(S7MemoryAreaType areaType, ushort db, int wordAddress)
         {
             var result = ReadDtls(areaType, db, wordAddress, 1);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            var value = result[0];
+            return value;
         }
 
         /// <summary>
@@ -925,7 +915,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="wordAddress"></param>
         /// <param name="count"></param>
         /// <returns></returns>
-        public Result<DateTime[]> ReadDates(
+        public DateTime[] ReadDates(
             S7MemoryAreaType areaType,
             ushort db,
             int wordAddress,
@@ -934,13 +924,13 @@ namespace NProtocol.Protocols.S7
         {
             const byte byteLength = 2;
             var result = ReadBytes(areaType, db, wordAddress, (ushort)(count * byteLength));
-            var payload = result.Value;
+            var payload = result;
             var dts = new DateTime[payload.Length / byteLength];
             for (int i = 0; i < payload.Length; i += byteLength)
             {
                 dts[i / byteLength] = payload.Slice(i, byteLength).ToDate();
             }
-            return result.ToResult(dts);
+            return dts;
         }
 
         /// <summary>
@@ -950,11 +940,11 @@ namespace NProtocol.Protocols.S7
         /// <param name="db"></param>
         /// <param name="wordAddress"></param>
         /// <returns></returns>
-        public Result<DateTime> ReadDate(S7MemoryAreaType areaType, ushort db, int wordAddress)
+        public DateTime ReadDate(S7MemoryAreaType areaType, ushort db, int wordAddress)
         {
             var result = ReadDates(areaType, db, wordAddress, 1);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            var value = result[0];
+            return value;
         }
 
         /// <summary>
@@ -963,7 +953,7 @@ namespace NProtocol.Protocols.S7
         /// <param name="address"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
-        public Result<object> Read(string address, byte count = 1)
+        public object Read(string address, byte count = 1)
         {
             if (count == 0)
                 throw new ArgumentOutOfRangeException(
@@ -978,53 +968,51 @@ namespace NProtocol.Protocols.S7
                 if (count == 1)
                 {
                     var result = ReadBoolean(item.Address);
-                    object val = result.Value;
-                    return result.ToResult(val);
+                    return result;
                 }
                 else
                 {
                     var result = ReadBooleans(item.Address, count);
-                    object val = result.Value;
-                    return result.ToResult(val);
+                    return result;
                 }
             }
             else
             {
                 var result = ReadBytes(item, (ushort)(item.ByteLength * count));
-                var payload = result.Value;
+                var payload = result;
                 object value;
                 switch (item.VarType)
                 {
                     case S7VarType.Byte:
-                    {
-                        value = count == 1 ? payload[0] : payload;
-                        break;
-                    }
+                        {
+                            value = count == 1 ? payload[0] : payload;
+                            break;
+                        }
                     case S7VarType.Word:
-                    {
-                        value = count == 1 ? payload.ToUInt16() : payload.ToUInt16Array();
-                        break;
-                    }
+                        {
+                            value = count == 1 ? payload.ToUInt16() : payload.ToUInt16Array();
+                            break;
+                        }
                     case S7VarType.DWord:
-                    {
-                        value = count == 1 ? payload.ToUInt32() : payload.ToUInt32Array();
-                        break;
-                    }
+                        {
+                            value = count == 1 ? payload.ToUInt32() : payload.ToUInt32Array();
+                            break;
+                        }
                     case S7VarType.Int:
-                    {
-                        value = count == 1 ? payload.ToInt16() : payload.ToInt16Array();
-                        break;
-                    }
+                        {
+                            value = count == 1 ? payload.ToInt16() : payload.ToInt16Array();
+                            break;
+                        }
                     case S7VarType.DInt:
-                    {
-                        value = count == 1 ? payload.ToInt32() : payload.ToInt32Array();
-                        break;
-                    }
+                        {
+                            value = count == 1 ? payload.ToInt32() : payload.ToInt32Array();
+                            break;
+                        }
                     case S7VarType.Real:
-                    {
-                        value = count == 1 ? payload.ToFloat() : payload.ToFloatArray();
-                        break;
-                    }
+                        {
+                            value = count == 1 ? payload.ToFloat() : payload.ToFloatArray();
+                            break;
+                        }
                     case S7VarType.LReal:
                         throw new InvalidOperationException(
                             $"Please call {nameof(ReadLReals)} or {nameof(ReadLReal)}."
@@ -1042,93 +1030,93 @@ namespace NProtocol.Protocols.S7
                             $"Please call {nameof(ReadS7WStringFromDataBlock)}."
                         );
                     case S7VarType.Timer:
-                    {
-                        if (count == 1)
                         {
-                            value = payload.ToTimer();
-                        }
-                        else
-                        {
-                            var buff = new double[payload.Length / 4];
-                            for (int i = 0; i < payload.Length; i += 4)
+                            if (count == 1)
                             {
-                                buff[i / 4] = payload.Slice(i, 4).ToTimer();
+                                value = payload.ToTimer();
                             }
-                            value = buff;
+                            else
+                            {
+                                var buff = new double[payload.Length / 4];
+                                for (int i = 0; i < payload.Length; i += 4)
+                                {
+                                    buff[i / 4] = payload.Slice(i, 4).ToTimer();
+                                }
+                                value = buff;
+                            }
+                            break;
                         }
-                        break;
-                    }
                     case S7VarType.Counter:
-                    {
-                        value = count == 1 ? payload.ToUInt16() : payload.ToUInt16Array();
-                        break;
-                    }
+                        {
+                            value = count == 1 ? payload.ToUInt16() : payload.ToUInt16Array();
+                            break;
+                        }
                     case S7VarType.DateTime:
-                    {
-                        if (count == 1)
                         {
-                            value = payload.ToDateTime();
-                        }
-                        else
-                        {
-                            var buff = new DateTime[payload.Length / 8];
-                            for (int i = 0; i < payload.Length; i += 8)
+                            if (count == 1)
                             {
-                                buff[i / 8] = payload.Slice(i, 8).ToDateTime();
+                                value = payload.ToDateTime();
                             }
-                            value = buff;
+                            else
+                            {
+                                var buff = new DateTime[payload.Length / 8];
+                                for (int i = 0; i < payload.Length; i += 8)
+                                {
+                                    buff[i / 8] = payload.Slice(i, 8).ToDateTime();
+                                }
+                                value = buff;
+                            }
+                            break;
                         }
-                        break;
-                    }
                     case S7VarType.Date:
-                    {
-                        if (count == 1)
                         {
-                            value = payload.ToDate();
-                        }
-                        else
-                        {
-                            var buff = new DateTime[payload.Length / 2];
-                            for (int i = 0; i < payload.Length; i += 2)
+                            if (count == 1)
                             {
-                                buff[i / 2] = payload.Slice(i, 2).ToDate();
+                                value = payload.ToDate();
                             }
-                            value = buff;
+                            else
+                            {
+                                var buff = new DateTime[payload.Length / 2];
+                                for (int i = 0; i < payload.Length; i += 2)
+                                {
+                                    buff[i / 2] = payload.Slice(i, 2).ToDate();
+                                }
+                                value = buff;
+                            }
+                            break;
                         }
-                        break;
-                    }
                     case S7VarType.DateTimeLong:
-                    {
-                        if (count == 1)
                         {
-                            value = payload.ToDtl();
-                        }
-                        else
-                        {
-                            var buff = new DateTime[payload.Length / 12];
-                            for (int i = 0; i < payload.Length; i += 12)
+                            if (count == 1)
                             {
-                                buff[i / 12] = payload.Slice(i, 12).ToDtl();
+                                value = payload.ToDtl();
                             }
-                            value = buff;
+                            else
+                            {
+                                var buff = new DateTime[payload.Length / 12];
+                                for (int i = 0; i < payload.Length; i += 12)
+                                {
+                                    buff[i / 12] = payload.Slice(i, 12).ToDtl();
+                                }
+                                value = buff;
+                            }
+                            break;
                         }
-                        break;
-                    }
                     case S7VarType.Time:
-                    {
-                        value =
-                            count == 1
-                                ? TimeSpan.FromMilliseconds(payload.ToInt32())
-                                : payload
-                                    .ToInt32Array()
-                                    .Select(c => TimeSpan.FromMilliseconds(c))
-                                    .ToArray();
-                        break;
-                    }
+                        {
+                            value =
+                                count == 1
+                                    ? TimeSpan.FromMilliseconds(payload.ToInt32())
+                                    : payload
+                                        .ToInt32Array()
+                                        .Select(c => TimeSpan.FromMilliseconds(c))
+                                        .ToArray();
+                            break;
+                        }
                     default:
                         throw new Exception($"Not supped type `{item.VarType}`");
                 }
-                return result.ToResult(value);
+                return value;
             }
         }
     }

@@ -1,7 +1,6 @@
-﻿using NProtocol.Base;
+using NProtocol.Base;
 using NProtocol.Connectors;
 using NProtocol.Enums;
-using NProtocol.Extensions;
 using System;
 using System.IO.Ports;
 using System.Text;
@@ -30,28 +29,20 @@ namespace NProtocol.Protocols.Nano
         {
         }
         public Encoding DefaultEncoding { get; set; } = Encoding.ASCII;
-        public Result ChangeMode(RunMode mode)
+        public void ChangeMode(RunMode mode)
         {
             string cmd = $"M{(int)mode}\r";
             var buffer = DefaultEncoding.GetBytes(cmd);
             var result = NoLockExecute(buffer);
-            var res = DefaultEncoding.GetString(result.ReceivedData).Trim();
-            return res switch
-            {
-                "OK" => result,
-                "E1" => throw new Exception("Command error `E1`"),
-                "E2" => throw new Exception("No program loaded `E2`"),
-                "E5" => throw new Exception("Unit error `E5`"),
-                _ => throw new Exception($"Unknown error `{res}`"),
-            };
+            ThrowIfNotOkResult(result);
         }
-        public Result<RunMode> QueryRunMode()
+        public RunMode QueryRunMode()
         {
             var result = NoLockExecute(@M);
-            var res = DefaultEncoding.GetString(result.ReceivedData).Trim();
+            var res = DefaultEncoding.GetString(result).Trim();
             if (ushort.TryParse(res, out ushort mode))
             {
-                return result.ToResult((RunMode)mode);
+                return (RunMode)mode;
             }
             else if (res == "E1")
             {
@@ -62,24 +53,18 @@ namespace NProtocol.Protocols.Nano
                 throw new Exception($"Unknown error `{res}`");
             }
         }
-        public Result ClearError()
+        public void ClearError()
         {
             var result = NoLockExecute(ER);
-            var res = DefaultEncoding.GetString(result.ReceivedData).Trim();
-            return res switch
-            {
-                "OK" => result,
-                "E1" => throw new Exception("Command error `E1`"),
-                _ => throw new Exception($"Unknown error `{res}`"),
-            };
+            ThrowIfNotOkResult(result);
         }
-        public Result<ushort> GetErrorCode()
+        public ushort GetErrorCode()
         {
             var result = NoLockExecute(@E);
-            var res = DefaultEncoding.GetString(result.ReceivedData).Trim();
+            var res = DefaultEncoding.GetString(result).Trim();
             if (ushort.TryParse(res, out ushort code))
             {
-                return result.ToResult(code);
+                return code;
             }
             else if (res == "E1")
             {
@@ -90,13 +75,13 @@ namespace NProtocol.Protocols.Nano
                 throw new Exception($"Unknown error `{res}`");
             }
         }
-        public Result<PlcType> QueryPlcType()
+        public PlcType QueryPlcType()
         {
             var result = NoLockExecute(@K);
-            var res = DefaultEncoding.GetString(result.ReceivedData).Trim();
+            var res = DefaultEncoding.GetString(result).Trim();
             if (ushort.TryParse(res, out ushort type))
             {
-                return result.ToResult((PlcType)type);
+                return (PlcType)type;
             }
             else if (res == "E1")
             {
@@ -107,67 +92,47 @@ namespace NProtocol.Protocols.Nano
                 throw new Exception($"Unknown error `{res}`");
             }
         }
-        public Result SetDateTime(DateTime dt)
+        public void SetDateTime(DateTime dt)
         {
             string cmd = $"WRT {dt.Year:00} {dt.Month:00} {dt.Day:00} {dt.Hour:00} {dt.Minute:00} {dt.Second:00} {dt.DayOfWeek}\r";
             var buffer = DefaultEncoding.GetBytes(cmd);
             var result = NoLockExecute(buffer);
-            var res = DefaultEncoding.GetString(result.ReceivedData).Trim();
-            return res switch
-            {
-                "OK" => result,
-                "E1" => throw new Exception("Command error `E1`"),
-                _ => throw new Exception($"Unknown error `{res}`"),
-            };
+            ThrowIfNotOkResult(result);
         }
-        public Result ForceSet(string address, bool onOff)
+        public void ForceSet(string address, bool onOff)
         {
             string cmd = $"{(onOff ? "ST" : "RS")} {address}\r";
             var buffer = DefaultEncoding.GetBytes(cmd);
             var result = NoLockExecute(buffer);
-            var res = DefaultEncoding.GetString(result.ReceivedData).Trim();
-            return res switch
-            {
-                "OK" => result,
-                "E0" => throw new Exception("Soft device number error `E0`"),
-                "E1" => throw new Exception("Command error `E1`"),
-                _ => throw new Exception($"Unknown error `{res}`"),
-            };
+            ThrowIfNotOkResult(result);
         }
-        public Result ForceSets(string address, ushort count, bool onOff)
+        public void ForceSets(string address, ushort count, bool onOff)
         {
             string cmd = $"{(onOff ? "STS" : "RSS")} {address} {count}\r";
             var buffer = DefaultEncoding.GetBytes(cmd);
             var result = NoLockExecute(buffer);
-            var res = DefaultEncoding.GetString(result.ReceivedData).Trim();
-            return res switch
-            {
-                "OK" => result,
-                "E0" => throw new Exception("Soft device number error `E0`"),
-                "E1" => throw new Exception("Command error `E1`"),
-                _ => throw new Exception($"Unknown error `{res}`"),
-            };
+            ThrowIfNotOkResult(result);
         }
-        public Result<T[]> ReadValues<T>(string address, ushort count)
+        public T[] ReadValues<T>(string address, ushort count)
         {
             if (count < 1) throw new ArgumentOutOfRangeException(nameof(count), count, "Read count must be greater than 1");
 
             string cmd = $"RDS {address} {count}\r";
             var buffer = DefaultEncoding.GetBytes(cmd);
             var result = NoLockExecute(buffer);
-            var res = DefaultEncoding.GetString(result.ReceivedData).Trim();
+            var res = DefaultEncoding.GetString(result).Trim();
             if (res == "E0")
                 throw new Exception("Soft device number error `E0`");
 
             if (res == "E1")
                 throw new Exception("Command error `E1`");
 
-            var values = ReadValues<T>(address, count, res);
-            return result.ToResult(values);
+            return ReadValues<T>(address, count, res);
         }
         private T[] ReadValues<T>(string address, ushort count, string res)
         {
             var addr = new NanoAddress(address);
+            var type = typeof(T);
             switch (addr.SoftDeviceType)
             {
                 case SoftDeviceType.R:
@@ -177,14 +142,10 @@ namespace NProtocol.Protocols.Nano
                 case SoftDeviceType.CR:
                 case SoftDeviceType.VB:
                     {
-                        var type = typeof(T);
                         if (type.Name != "Boolean")
                             throw new Exception($"`{addr.SoftDeviceType}` only bit operations are supported");
 
-                        var values = res.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                        if (count != values.Length)
-                            throw new ArgumentOutOfRangeException(nameof(count), count, $"The read data count `{count}` does not match the actual returned data count `{values.Length}`");
-
+                        var values = SplitResult(res, count);
                         var bs = new bool[values.Length];
                         for (int i = 0; i < bs.Length; i++)
                         {
@@ -202,14 +163,10 @@ namespace NProtocol.Protocols.Nano
                 case SoftDeviceType.CM:
                 case SoftDeviceType.VM:
                     {
-                        var type = typeof(T);
                         if (type.Name != "UInt16")
                             throw new Exception($"`{addr.SoftDeviceType}` only uint16 operations are supported");
 
-                        var values = res.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                        if (count != values.Length)
-                            throw new ArgumentOutOfRangeException(nameof(count), count, $"The read data count `{count}` does not match the actual returned data count `{values.Length}`");
-
+                        var values = SplitResult(res, count);
                         var vals = new ushort[values.Length];
                         for (int i = 0; i < vals.Length; i++)
                         {
@@ -227,14 +184,10 @@ namespace NProtocol.Protocols.Nano
                 case SoftDeviceType.CTC:
                 case SoftDeviceType.CTH:
                     {
-                        var type = typeof(T);
                         if (type.Name != "Int32")
                             throw new Exception($"`{addr.SoftDeviceType}` only int32 operations are supported");
 
-                        var values = res.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                        if (count != values.Length)
-                            throw new ArgumentOutOfRangeException(nameof(count), count, $"The read data count `{count}` does not match the actual returned data count `{values.Length}`");
-
+                        var values = SplitResult(res, count);
                         var vals = new uint[values.Length];
                         for (int i = 0; i < vals.Length; i++)
                         {
@@ -246,24 +199,33 @@ namespace NProtocol.Protocols.Nano
                     throw new Exception($"Unsupported SoftDeviceType `{addr.SoftDeviceType}`");
             }
         }
-        public Result<T> ReadValue<T>(string address)
+        private readonly char[] separator = new char[] { ' ' };
+        private string[] SplitResult(string res, int count)
+        {
+            var values = res.Split(separator, StringSplitOptions.RemoveEmptyEntries);
+            if (count != values.Length)
+                throw new ArgumentOutOfRangeException(nameof(count), count,
+                    $"The read data count `{count}` does not match the actual returned data count `{values.Length}`");
+            return values;
+        }
+        public T ReadValue<T>(string address)
         {
             string cmd = $"RD {address} \r";
             var buffer = DefaultEncoding.GetBytes(cmd);
             var result = NoLockExecute(buffer);
-            var res = DefaultEncoding.GetString(result.ReceivedData).Trim();
+            var res = DefaultEncoding.GetString(result).Trim();
             if (res == "E0")
                 throw new Exception("Soft device number error `E0`");
 
             if (res == "E1")
                 throw new Exception("Command error `E1`");
 
-            var value = ReadValue<T>(address, res);
-            return result.ToResult(value);
+            return ReadValue<T>(address, res);
         }
         private T ReadValue<T>(string address, string res)
         {
             var addr = new NanoAddress(address);
+            var type = typeof(T);
             switch (addr.SoftDeviceType)
             {
                 case SoftDeviceType.R:
@@ -273,7 +235,6 @@ namespace NProtocol.Protocols.Nano
                 case SoftDeviceType.CR:
                 case SoftDeviceType.VB:
                     {
-                        var type = typeof(T);
                         if (type.Name != "Boolean")
                             throw new Exception($"`{addr.SoftDeviceType}` only bit operations are supported");
 
@@ -290,7 +251,6 @@ namespace NProtocol.Protocols.Nano
                 case SoftDeviceType.CM:
                 case SoftDeviceType.VM:
                     {
-                        var type = typeof(T);
                         if (type.Name != "UInt16")
                             throw new Exception($"`{addr.SoftDeviceType}` only uint16 operations are supported");
 
@@ -307,7 +267,6 @@ namespace NProtocol.Protocols.Nano
                 case SoftDeviceType.CTC:
                 case SoftDeviceType.CTH:
                     {
-                        var type = typeof(T);
                         if (type.Name != "Int32")
                             throw new Exception($"`{addr.SoftDeviceType}` only int32 operations are supported");
 
@@ -318,15 +277,13 @@ namespace NProtocol.Protocols.Nano
                     throw new Exception($"Unsupported SoftDeviceType `{addr.SoftDeviceType}`");
             }
         }
-        public Result WriteValues<T>(string address, T[] writeValues)
+        public void WriteValues<T>(string address, T[] writeValues)
         {
             var sb = new StringBuilder();
-            sb.Append("WRS ")
-                .Append(address)
-                .Append(" ")
-                .Append(writeValues.Length.ToString())
-                .Append(" ");
+            sb.Append("WRS ").Append(address).Append(" ")
+                .Append(writeValues.Length.ToString()).Append(" ");
             var addr = new NanoAddress(address);
+            var type = typeof(T);
             switch (addr.SoftDeviceType)
             {
                 case SoftDeviceType.R:
@@ -337,7 +294,6 @@ namespace NProtocol.Protocols.Nano
                 case SoftDeviceType.VB:
                 case SoftDeviceType.VM:
                     {
-                        var type = typeof(T);
                         if (type.Name != "Boolean")
                             throw new Exception($"`{addr.SoftDeviceType}` only bit operations are supported");
 
@@ -345,7 +301,7 @@ namespace NProtocol.Protocols.Nano
                         {
                             if (writeValues[i] is bool b)
                             {
-                                sb.Append(b ? "1" : "0");
+                                sb.Append(b ? "1" : "0").Append(" ");
                             }
                         }
                         break;
@@ -359,7 +315,6 @@ namespace NProtocol.Protocols.Nano
                 case SoftDeviceType.Z:
                 case SoftDeviceType.CM:
                     {
-                        var type = typeof(T);
                         if (type.Name != "UInt16")
                             throw new Exception($"`{addr.SoftDeviceType}` only uint16 operations are supported");
 
@@ -367,7 +322,7 @@ namespace NProtocol.Protocols.Nano
                         {
                             if (writeValues[i] is ushort value)
                             {
-                                sb.Append(value);
+                                sb.Append(value).Append(" ");
                             }
                         }
                         break;
@@ -379,7 +334,6 @@ namespace NProtocol.Protocols.Nano
                 case SoftDeviceType.CC:
                 case SoftDeviceType.CS:
                     {
-                        var type = typeof(T);
                         if (type.Name != "Int32")
                             throw new Exception($"`{addr.SoftDeviceType}` only int32 operations are supported");
 
@@ -387,7 +341,7 @@ namespace NProtocol.Protocols.Nano
                         {
                             if (writeValues[i] is int value)
                             {
-                                sb.Append(value);
+                                sb.Append(value).Append(" ");
                             }
                         }
                         break;
@@ -398,27 +352,19 @@ namespace NProtocol.Protocols.Nano
                 default:
                     throw new Exception($"`{addr.SoftDeviceType}` not supported");
             }
-            sb.Append("\r\n");
+            sb.Remove(sb.Length - 1, 1);
+            sb.Append("\r");
             string cmd = sb.ToString();
             var buffer = DefaultEncoding.GetBytes(cmd);
             var result = NoLockExecute(buffer);
-            var res = DefaultEncoding.GetString(result.ReceivedData).Trim();
-            return res switch
-            {
-                "OK" => result,
-                "E0" => throw new Exception("Soft device number error `E0`"),
-                "E1" => throw new Exception("Command error `E1`"),
-                "E4" => throw new Exception("Write prohibited `E1`"),
-                _ => throw new Exception($"Unknown error `{res}`"),
-            };
+            ThrowIfNotOkResult(result);
         }
-        public Result WriteValue<T>(string address, T value)
+        public void WriteValue<T>(string address, T value)
         {
             var sb = new StringBuilder();
-            sb.Append("WR ")
-                .Append(address)
-                .Append(" ");
+            sb.Append("WR ").Append(address).Append(" ");
             var addr = new NanoAddress(address);
+            var type = typeof(T);
             switch (addr.SoftDeviceType)
             {
                 case SoftDeviceType.R:
@@ -429,7 +375,6 @@ namespace NProtocol.Protocols.Nano
                 case SoftDeviceType.VB:
                 case SoftDeviceType.VM:
                     {
-                        var type = typeof(T);
                         if (type.Name != "Boolean")
                             throw new Exception($"`{addr.SoftDeviceType}` only bit operations are supported");
 
@@ -448,7 +393,6 @@ namespace NProtocol.Protocols.Nano
                 case SoftDeviceType.Z:
                 case SoftDeviceType.CM:
                     {
-                        var type = typeof(T);
                         if (type.Name != "UInt16")
                             throw new Exception($"`{addr.SoftDeviceType}` only uint16 operations are supported");
 
@@ -465,7 +409,6 @@ namespace NProtocol.Protocols.Nano
                 case SoftDeviceType.CC:
                 case SoftDeviceType.CS:
                     {
-                        var type = typeof(T);
                         if (type.Name != "Int32")
                             throw new Exception($"`{addr.SoftDeviceType}` only int32 operations are supported");
 
@@ -481,28 +424,28 @@ namespace NProtocol.Protocols.Nano
                 default:
                     throw new Exception($"`{addr.SoftDeviceType}` not supported");
             }
-            sb.Append("\r\n");
+            sb.Append("\r");
             string cmd = sb.ToString();
             var buffer = DefaultEncoding.GetBytes(cmd);
             var result = NoLockExecute(buffer);
-            var res = DefaultEncoding.GetString(result.ReceivedData).Trim();
+            ThrowIfNotOkResult(result);
+        }
+        private byte[] ThrowIfNotOkResult(byte[] readData)
+        {
+            var res = DefaultEncoding.GetString(readData).Trim();
             return res switch
             {
-                "OK" => result,
+                "OK" => readData,
                 "E0" => throw new Exception("Soft device number error `E0`"),
                 "E1" => throw new Exception("Command error `E1`"),
                 "E4" => throw new Exception("Write prohibited `E1`"),
+                "E5" => throw new Exception("Unit error `E5`"),
                 _ => throw new Exception($"Unknown error `{res}`"),
             };
         }
-        protected override bool ValidateReceivedData(ReadOnlySpan<byte> writeData, ReadOnlySpan<byte> readData)
+        protected override bool ValidateReceivedData(byte[] writeData, byte[] readData, int size)
         {
-            int rlen = readData.Length;
-            if (rlen > 2 && readData[rlen - 2] == '\r' && readData[rlen - 1] == '\n')
-            {
-                return true;
-            }
-            return false;
+            return size > 2 && readData[size - 2] == '\r' && readData[size - 1] == '\n';
         }
     }
 }

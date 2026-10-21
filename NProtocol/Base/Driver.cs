@@ -1,13 +1,12 @@
 using NProtocol.Connectors;
 using NProtocol.Enums;
 using NProtocol.Exceptions;
+using NProtocol.Extensions;
 using System;
-using System.Buffers;
 using System.Diagnostics;
 
 namespace NProtocol.Base
 {
-    public delegate void LogReadWriteRawHandler(string driverId, RW rw, ReadOnlySpan<byte> data);
     public abstract class DriverBase : IDriver
     {
         private int readTimeout = 1000;
@@ -18,7 +17,7 @@ namespace NProtocol.Base
         /// <summary>
         /// Records read/write raw message data, performance loss, do not enable if not necessary
         /// </summary>
-        public LogReadWriteRawHandler? LogReadWriteRaw { get; set; }
+        public LogRawHandler? LogRaw { get; set; }
 
         public DriverBase(IParameter parameter, ConnectMode mode)
         {
@@ -82,7 +81,7 @@ namespace NProtocol.Base
         /// <param name="writeData">write data</param>
         /// <param name="readData">read data</param>
         /// <returns></returns>
-        protected abstract bool ValidateReceivedData(ReadOnlySpan<byte> writeData, ReadOnlySpan<byte> readData);
+        protected abstract bool ValidateReceivedData(byte[] writeData, byte[] readData, int size);
 
         /// <summary>
         /// Join the team and execute
@@ -115,37 +114,25 @@ namespace NProtocol.Base
         /// </summary>
         /// <param name="writeData"></param>
         /// <returns></returns>
-        protected ReadOnlySpan<byte> NoLockExecute(byte[] writeData)
+        protected byte[] NoLockExecute(byte[] writeData)
         {
             long start = Stopwatch.GetTimestamp();
-            Write(writeData);
+            Write(writeData, 0, writeData.Length);
             int offset = 0;
-            var rentBuf = ArrayPool<byte>.Shared.Rent(ReceivedBufferSize);
-            try
+            var readData = new byte[1024 * 10];
+            while (true)
             {
-                while (true)
+                var len = Read(readData, offset, 1024);
+                if (len > 0)
                 {
-                    var buffer = Read();
-                    if (buffer.Length > 0)
+                    offset += len;
+                    if (ValidateReceivedData(writeData, readData, offset))
                     {
-                        var span = rentBuf.AsSpan();
-                        buffer.CopyTo(span.Slice(offset));
-                        offset += buffer.Length;
-                        var readData = span.Slice(0, offset);
-                        if (ValidateReceivedData(writeData, readData))
-                        {
-                            return readData;
-                        }
+                        return readData.Slice(0, offset);
                     }
-
-                    long ticks = Stopwatch.GetTimestamp() - start;
-                    double totalMilliseconds = ticks * 1000.0 / Stopwatch.Frequency;
-                    ThrowLoopTimeoutException(totalMilliseconds);
                 }
-            }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(rentBuf);
+
+                ThrowLoopTimeoutException(start);
             }
         }
 
@@ -154,12 +141,13 @@ namespace NProtocol.Base
         /// </summary>
         /// <param name="inLoopTime"></param>
         /// <exception cref="LoopTimeoutException"></exception>
-        private void ThrowLoopTimeoutException(double totalMilliseconds)
+        private void ThrowLoopTimeoutException(double start)
         {
+            double totalMilliseconds = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
             if (totalMilliseconds > ReadTimeout)
             {
                 DiscardBuffer();
-                throw new LoopTimeoutException("Loop read data timed out.", DriverId);
+                throw new LoopTimeoutException("Loop Read Data Timeout", DriverId);
             }
         }
 
@@ -169,7 +157,7 @@ namespace NProtocol.Base
         /// <param name="writeData"></param>
         protected void NoLockExecuteNoResponse(byte[] writeData)
         {
-            connecter.Write(writeData);
+            connecter.Write(writeData, 0, writeData.Length);
         }
 
         public void Connect()
@@ -187,17 +175,38 @@ namespace NProtocol.Base
             connecter.Dispose();
         }
 
-        public int Write(byte[] writeData)
+        public int Write(byte[] writeData, int offset, int size)
         {
-            LogReadWriteRaw?.Invoke(DriverId, RW.W, writeData);
-            return connecter.Write(writeData);
+            int cnt = connecter.Write(writeData, offset, size);
+            if (LogRaw != null)
+            {
+                if (cnt == size)
+                {
+                    LogRaw.Invoke(DriverId, RW.W, writeData);
+                }
+                else
+                {
+                    LogRaw.Invoke(DriverId, RW.W, writeData.Slice(0, cnt));
+                }
+            }
+            return cnt;
         }
 
-        public ReadOnlySpan<byte> Read()
+        public int Read(byte[] buffer, int offset, int size)
         {
-            var buffer = connecter.Read();
-            LogReadWriteRaw?.Invoke(DriverId, RW.R, buffer);
-            return buffer;
+            var cnt = connecter.Read(buffer, offset, size);
+            if (LogRaw != null)
+            {
+                if (cnt == size)
+                {
+                    LogRaw?.Invoke(DriverId, RW.W, buffer);
+                }
+                else
+                {
+                    LogRaw.Invoke(DriverId, RW.W, buffer.Slice(0, cnt));
+                }
+            }
+            return cnt;
         }
 
         public void DiscardBuffer(int timeout = 100)

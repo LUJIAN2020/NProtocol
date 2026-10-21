@@ -18,10 +18,11 @@ namespace NProtocol.Extensions
             if (length < 0 || length > array.Length - start)
                 throw new ArgumentOutOfRangeException(nameof(start), start, "Length error");
 
-            if (length == 0)
-                return Array.Empty<T>();
+            if (length == 0) return Array.Empty<T>();
 
-            return array.AsSpan(start, length).ToArray();
+            var buffer = new T[length];
+            Array.Copy(array, start, buffer, 0, length);
+            return buffer;
         }
 
         public static T[] Combine<T>(this T[] firstArray, T[] nextArray) where T : struct
@@ -117,7 +118,7 @@ namespace NProtocol.Extensions
             for (int i = 0; i < array.Length; i += size)
             {
                 int segmentLength = Math.Min(size, array.Length - i);
-                yield return array.AsSpan().Slice(i, segmentLength).ToArray();
+                yield return array.Slice(i, segmentLength);
             }
         }
     }

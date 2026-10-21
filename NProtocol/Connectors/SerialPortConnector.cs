@@ -1,5 +1,4 @@
-﻿using System;
-using System.Buffers;
+using System;
 using System.IO.Ports;
 
 namespace NProtocol.Connectors
@@ -36,7 +35,6 @@ namespace NProtocol.Connectors
                 }
             }
         }
-
         public SerialPortConnector(IParameter parameter)
         {
             if (parameter is SerialPortParameter para)
@@ -55,7 +53,6 @@ namespace NProtocol.Connectors
                 throw new ArgumentException("Type error. The parameter type is not the serial port parameter type.", nameof(parameter));
             }
         }
-
         public void Connect()
         {
             if (serialPort.IsOpen)
@@ -66,7 +63,6 @@ namespace NProtocol.Connectors
             serialPort.DiscardInBuffer();
             serialPort.DiscardOutBuffer();
         }
-
         public void Close()
         {
             if (serialPort.IsOpen)
@@ -74,7 +70,6 @@ namespace NProtocol.Connectors
                 serialPort.Close();
             }
         }
-
         public void Dispose()
         {
             if (serialPort.IsOpen)
@@ -83,30 +78,20 @@ namespace NProtocol.Connectors
             }
             serialPort.Dispose();
         }
-
-        public ReadOnlySpan<byte> Read()
+        public int Read(byte[] buffer, int offset, int size)
         {
-            Connect();
             int len = serialPort.BytesToRead;
-            var rentBuf = ArrayPool<byte>.Shared.Rent(len);
-            try
+            if (len > 0)
             {
-                int rlen = serialPort.Read(rentBuf, 0, len);
-                return rentBuf.AsSpan().Slice(0, rlen);
+                return serialPort.Read(buffer, offset, len);
             }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(rentBuf);
-            }
+            return len;
         }
-
-        public int Write(byte[] buffer)
+        public int Write(byte[] buffer, int offset, int size)
         {
-            Connect();
-            serialPort.Write(buffer, 0, buffer.Length);
-            return buffer.Length;
+            serialPort.Write(buffer, offset, size);
+            return size;
         }
-
         public void DiscardBuffer(int timeout = 100)
         {
             serialPort.DiscardInBuffer();

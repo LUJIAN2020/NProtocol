@@ -1,18 +1,20 @@
-﻿using System;
+using NProtocol.Enums;
+using System;
 
 namespace NProtocol.Base
 {
+    public delegate void LogRawHandler(string driverId, RW rw, byte[] data);
     public interface IDriver : IDisposable
     {
-        LogReadWriteRawHandler? LogReadWriteRaw { get; set; }
+        LogRawHandler? LogRaw { get; set; }
         int ReadTimeout { get; set; }
         int WriteTimeout { get; set; }
         bool Connected { get; }
         string DriverId { get; }
         void Connect();
         void Close();
-        int Write(byte[] writeData);
-        ReadOnlySpan<byte> Read();
+        int Write(byte[] writeData, int offset, int size);
+        int Read(byte[] readData, int offset, int size);
         void DiscardBuffer(int timeout);
     }
 }

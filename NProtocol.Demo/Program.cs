@@ -1,32 +1,28 @@
-﻿using Avalonia;
-using Avalonia.Media;
-using System;
-
 namespace NProtocol.Demo
 {
-    internal sealed class Program
+    internal class Program
     {
-        // Initialization code. Don't use any Avalonia, third-party APIs or any
-        // SynchronizationContext-reliant code before AppMain is called: things aren't initialized
-        // yet and stuff might break.
-        [STAThread]
-        public static void Main(string[] args) => BuildAvaloniaApp()
-            .With(new FontManagerOptions
-            {
-                FontFallbacks =
-                [
-                    new FontFallback
-                    {
-                        FontFamily = new FontFamily("Microsoft YaHei")
-                    }
-                ]
-            })
-            .StartWithClassicDesktopLifetime(args);
+        static void Main(string[] args)
+        {
+            //FinsDemo.ExecuteFinsTcp();
+            //FinsDemo.ExecuteFinsUdp();
 
-        // Avalonia configuration, don't remove; also used by visual designer.
-        public static AppBuilder BuildAvaloniaApp()
-            => AppBuilder.Configure<App>()
-                .UsePlatformDetect()
-                .LogToTrace();
+            //ModbusDemo.ExecuteModbusTCP();
+            //ModbusDemo.ExecuteModbusUdp();
+            //ModbusDemo.ExecuteModbusRtuOverTcp();
+            //ModbusDemo.ExecuteModbusRtuOverUdp();
+            //ModbusDemo.ExecuteModbusRtu();
+
+            //S7Demo.Execute();
+
+            //McDemo.ExecuteMC3ETcp();
+            //McDemo.ExecuteMC3EUdp();
+            //McDemo.ExecuteMC4ETcp();
+            //McDemo.ExecuteMC4EUdp();
+
+            NanoDemo.Execute();
+
+            Console.WriteLine("Hello, World!");
+        }
     }
 }

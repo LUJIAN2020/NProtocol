@@ -1,4 +1,3 @@
-﻿using NProtocol.Base;
 using NProtocol.Connectors;
 using NProtocol.Enums;
 using NProtocol.Exceptions;
@@ -18,26 +17,15 @@ namespace NProtocol.Protocols.Mc
         //正常结束响应报文（有响应数据）：帧头+副帧头+结束代码+响应数据
         //正常结束响应报文（无响应数据）：帧头+副帧头+结束代码+响应数据
         //异常结束响应报文：帧头+副帧头+结束代码+异常代码
-        public Mc1EClient(EtherNetParameter parameter, ConnectMode mode)
-            : base(parameter, mode)
+        public Mc1EClient(EtherNetParameter parameter, ConnectMode mode) : base(parameter, mode)
         {
             if (mode == ConnectMode.SerialPort)
-                throw new ArgumentException(
-                    "Serial port connection is not supported",
-                    nameof(mode)
-                );
+                throw new ArgumentException("Serial port connection is not supported", nameof(mode));
         }
 
-        public Mc1EClient(string ip, ushort port, ConnectMode mode)
-            : this(EtherNetParameter.Create(ip, port), mode) { }
+        public Mc1EClient(string ip, ushort port, ConnectMode mode) : this(EtherNetParameter.Create(ip, port), mode) { }
 
-        private byte[] CreateCommand(
-            Command1E cmd,
-            PlcMemory1E plcMemory1E,
-            uint address,
-            ushort count,
-            byte[]? writeData
-        )
+        private byte[] CreateCommand(Command1E cmd, PlcMemory1E plcMemory1E, uint address, ushort count, byte[]? writeData)
         {
             byte[] buffer = writeData is not null ? new byte[12 + writeData.Length] : new byte[12];
             //固定头部
@@ -87,32 +75,19 @@ namespace NProtocol.Protocols.Mc
                         case int:
                         case uint:
                             if (start % 16 > 0)
-                                throw new ArgumentOutOfRangeException(
-                                    nameof(start),
-                                    start,
-                                    $"This data type {t.GetType()}, the start address value must be a multiple of 16"
-                                );
+                                throw new ArgumentOutOfRangeException(nameof(start), start, $"This data type {t.GetType()}, the start address value must be a multiple of 16");
                             break;
                         default:
-                            throw new ArgumentException(
-                                "Data type not supported",
-                                t.GetType().ToString()
-                            );
+                            throw new ArgumentException("Data type not supported", t.GetType().ToString());
                     }
                     break;
                 case PlcMemory1E.TN:
                     if (t is not short && t is not ushort)
-                        throw new ArgumentException(
-                            "Data type not supported",
-                            t.GetType().ToString()
-                        );
+                        throw new ArgumentException("Data type not supported", t.GetType().ToString());
                     break;
                 case PlcMemory1E.CN:
                     if (t is not short && t is not ushort && t is not int && t is not uint)
-                        throw new ArgumentException(
-                            "Data type not supported",
-                            t.GetType().ToString()
-                        );
+                        throw new ArgumentException("Data type not supported", t.GetType().ToString());
                     break;
                 case PlcMemory1E.D:
                     break;
@@ -123,36 +98,35 @@ namespace NProtocol.Protocols.Mc
             }
         }
 
-        private Result<byte[]> ReadBytes(Command1E cmd, PlcMemory1E plcMemory1E, uint address, ushort count)
+        private byte[] ReadBytes(Command1E cmd, PlcMemory1E plcMemory1E, uint address, ushort count)
         {
             return EnqueueExecute(() =>
             {
                 var sendData = CreateCommand(cmd, plcMemory1E, address, count, default);
                 var result = NoLockExecute(sendData);
-                var payload = result.ReceivedData.Slice(2);
-                return result.ToResult(payload);
+                var payload = result.Slice(2).ToArray();
+                return payload;
             });
         }
 
-        public Result ReadBytes(string address, ushort count)
+        public byte[] ReadBytes(string address, ushort count)
         {
             var addr = new McAddress1E(address);
             return ReadBytes(Command1E.BatchReadWord, addr.Memory, addr.StartAddress, count);
         }
 
-        public Result<byte[]> ReadBytes(McAddress1E address, ushort count)
+        public byte[] ReadBytes(McAddress1E address, ushort count)
         {
             return ReadBytes(Command1E.BatchReadWord, address.Memory, address.StartAddress, count);
         }
 
-        public Result<T[]> ReadValues<T>(string address, byte count)
-            where T : struct
+        public T[] ReadValues<T>(string address, byte count) where T : struct
         {
             var addr = new McAddress1E(address);
             return ReadValues<T>(addr, count);
         }
 
-        public Result<T[]> ReadValues<T>(McAddress1E address, byte count) where T : struct
+        public T[] ReadValues<T>(McAddress1E address, byte count) where T : struct
         {
             T t = default;
             ValidateDataType(t, address.StartAddress, address.Memory);
@@ -170,87 +144,86 @@ namespace NProtocol.Protocols.Mc
 
                         var addr = new McAddress1E(address.Memory, start);
                         var result = ReadBytes(addr, _count);
-                        var bs = result.Value.ToBooleansFromWord(IsLittleEndian)
-                            .Slice((int)(address.StartAddress - start), count);
+                        var bs = result.ToBooleansFromWord().Slice((int)(address.StartAddress - start), count);
                         if (bs is T[] val)
-                            return result.ToResult(val);
+                            return val;
                         break;
                     }
                 case byte:
                     {
                         var result = ReadBytes(address, count);
-                        if (result.Value is T[] val)
-                            return result.ToResult(val);
+                        if (result is T[] val)
+                            return val;
                         break;
                     }
                 case short:
                     {
                         var result = ReadBytes(address, count);
-                        var values = result.Value.ToInt16Array(IsLittleEndian);
+                        var values = result.ToInt16Array(false);
                         if (values is T[] val)
-                            return result.ToResult(val);
+                            return val;
                         break;
                     }
                 case ushort:
                     {
                         var result = ReadBytes(address, count);
-                        var values = result.Value.ToUInt16Array(IsLittleEndian);
+                        var values = result.ToUInt16Array(false);
                         if (values is T[] val)
-                            return result.ToResult(val);
+                            return val;
                         break;
                     }
                 case int:
                     {
                         const int byteSize = 2;
                         var result = ReadBytes(address, (byte)(count * byteSize));
-                        var values = result.Value.ToInt32Array(IsLittleEndian);
+                        var values = result.ToInt32Array(false);
                         if (values is T[] val)
-                            return result.ToResult(val);
+                            return val;
                         break;
                     }
                 case uint:
                     {
                         const int byteSize = 2;
                         var result = ReadBytes(address, (byte)(count * byteSize));
-                        var values = result.Value.ToUInt32Array(IsLittleEndian);
+                        var values = result.ToUInt32Array(false);
                         if (values is T[] val)
-                            return result.ToResult(val);
+                            return val;
                         break;
                     }
                 case float:
                     {
                         const int byteSize = 2;
                         var result = ReadBytes(address, (byte)(count * byteSize));
-                        var values = result.Value.ToFloatArray(IsLittleEndian);
+                        var values = result.ToFloatArray(false);
                         if (values is T[] val)
-                            return result.ToResult(val);
+                            return val;
                         break;
                     }
                 case long:
                     {
                         const int byteSize = 4;
                         var result = ReadBytes(address, (byte)(count * byteSize));
-                        var values = result.Value.ToInt64Array(IsLittleEndian);
+                        var values = result.ToInt64Array(false);
                         if (values is T[] val)
-                            return result.ToResult(val);
+                            return val;
                         break;
                     }
                 case ulong:
                     {
                         const int byteSize = 4;
                         var result = ReadBytes(address, (byte)(count * byteSize));
-                        var values = result.Value.ToUInt64Array(IsLittleEndian);
+                        var values = result.ToUInt64Array(false);
                         if (values is T[] val)
-                            return result.ToResult(val);
+                            return val;
                         break;
                     }
                 case double:
                     {
                         const int byteSize = 4;
                         var result = ReadBytes(address, (byte)(count * byteSize));
-                        var values = result.Value.ToDoubleArray(IsLittleEndian);
+                        var values = result.ToDoubleArray(false);
                         if (values is T[] val)
-                            return result.ToResult(val);
+                            return val;
                         break;
                     }
                 default:
@@ -259,66 +232,46 @@ namespace NProtocol.Protocols.Mc
             throw new ArgumentException("Type not supported", nameof(T));
         }
 
-        public Result<T> ReadValue<T>(string address) where T : struct
+        public T ReadValue<T>(string address) where T : struct
         {
             var addr = new McAddress1E(address);
             return ReadValue<T>(addr);
         }
 
-        public Result<T> ReadValue<T>(McAddress1E address) where T : struct
+        public T ReadValue<T>(McAddress1E address) where T : struct
         {
             var result = ReadValues<T>(address, 1);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            var value = result.FirstOrDefault();
+            return value;
         }
 
-        private Result WriteBytes(
-            Command1E cmd,
-            PlcMemory1E plcMemory1E,
-            uint address,
-            ushort count,
-            byte[] writeData
-        )
+        private void WriteBytes(Command1E cmd, PlcMemory1E plcMemory1E, uint address, ushort count, byte[] writeData)
         {
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 var sendData = CreateCommand(cmd, plcMemory1E, address, count, writeData);
-                return NoLockExecute(sendData);
+                NoLockExecute(sendData);
             });
         }
 
-        public Result WriteBytes(string address, byte[] writeData)
+        public void WriteBytes(string address, byte[] writeData)
         {
             var addr = new McAddress1E(address);
-            return WriteBytes(
-                Command1E.BatchWriteWord,
-                addr.Memory,
-                addr.StartAddress,
-                (ushort)writeData.Length,
-                writeData
-            );
+            WriteBytes(Command1E.BatchWriteWord, addr.Memory, addr.StartAddress, (ushort)writeData.Length, writeData);
         }
 
-        public Result WriteBytes(McAddress1E address, byte[] writeData)
+        public void WriteBytes(McAddress1E address, byte[] writeData)
         {
-            return WriteBytes(
-                Command1E.BatchWriteWord,
-                address.Memory,
-                address.StartAddress,
-                (ushort)writeData.Length,
-                writeData
-            );
+            WriteBytes(Command1E.BatchWriteWord, address.Memory, address.StartAddress, (ushort)writeData.Length, writeData);
         }
 
-        public Result WriteValues<T>(string address, T[] value)
-            where T : struct
+        public void WriteValues<T>(string address, T[] value) where T : struct
         {
             var addr = new McAddress1E(address);
-            return WriteValues(addr, value);
+            WriteValues(addr, value);
         }
 
-        public Result WriteValues<T>(McAddress1E address, T[] writeData)
-            where T : struct
+        public void WriteValues<T>(McAddress1E address, T[] writeData) where T : struct
         {
             T t = default;
             ValidateDataType(t, address.StartAddress, address.Memory);
@@ -329,16 +282,10 @@ namespace NProtocol.Protocols.Mc
                     {
                         //写入单位为字，比较危险，不支持连续位写入
                         if (address.Memory == PlcMemory1E.D || address.Memory == PlcMemory1E.R)
-                            throw new Exception(
-                                $"The `{address.Memory}` address does not support write bits"
-                            );
+                            throw new Exception($"The `{address.Memory}` address does not support write bits");
 
                         if (writeData.Length % 2 > 0)
-                            throw new ArgumentOutOfRangeException(
-                                nameof(writeData.Length),
-                                writeData.Length,
-                                "Write length is a multiple of 2"
-                            );
+                            throw new ArgumentOutOfRangeException(nameof(writeData.Length), writeData.Length, "Write length is a multiple of 2");
 
                         int count = writeData.Length;
                         var bytes = new byte[count / 2];
@@ -348,89 +295,90 @@ namespace NProtocol.Protocols.Mc
                             byte right = bs[i + 1] ? (byte)0x01 : byte.MinValue;
                             bytes[i / 2] = (byte)(left + right);
                         }
-                        return WriteBytes(
-                            Command1E.BatchWriteBit,
-                            address.Memory,
-                            address.StartAddress,
-                            (byte)count,
-                            bytes
-                        );
+                        WriteBytes(Command1E.BatchWriteBit, address.Memory, address.StartAddress, (byte)count, bytes);
                     }
+                    break;
                 case short[] values:
                     {
                         int count = writeData.Length;
-                        var data = values.ToBytes(!IsLittleEndian);
-                        return WriteBytes(address, data);
+                        var data = values.ToBytes();
+                        WriteBytes(address, data);
                     }
+                    break;
                 case ushort[] values:
                     {
                         int count = writeData.Length;
-                        var data = values.ToBytes(!IsLittleEndian);
-                        return WriteBytes(address, data);
+                        var data = values.ToBytes();
+                        WriteBytes(address, data);
                     }
+                    break;
                 case int[] values:
                     {
                         int count = writeData.Length / 2;
-                        var data = values.ToBytes(!IsLittleEndian);
-                        return WriteBytes(address, data);
+                        var data = values.ToBytes();
+                        WriteBytes(address, data);
                     }
+                    break;
                 case uint[] values:
                     {
                         int count = writeData.Length / 2;
-                        var data = values.ToBytes(!IsLittleEndian);
-                        return WriteBytes(address, data);
+                        var data = values.ToBytes();
+                        WriteBytes(address, data);
                     }
+                    break;
                 case float[] values:
                     {
                         int count = writeData.Length / 2;
-                        var data = values.ToBytes(!IsLittleEndian);
-                        return WriteBytes(address, data);
+                        var data = values.ToBytes();
+                        WriteBytes(address, data);
                     }
+                    break;
                 case long[] values:
                     {
                         int count = writeData.Length / 4;
-                        var data = values.ToBytes(!IsLittleEndian);
-                        return WriteBytes(address, data);
+                        var data = values.ToBytes();
+                        WriteBytes(address, data);
                     }
+                    break;
                 case ulong[] values:
                     {
                         int count = writeData.Length / 4;
-                        var data = values.ToBytes(!IsLittleEndian);
-                        return WriteBytes(address, data);
+                        var data = values.ToBytes();
+                        WriteBytes(address, data);
                     }
+                    break;
                 case double[] values:
                     {
                         int count = writeData.Length / 4;
-                        var data = values.ToBytes(!IsLittleEndian);
-                        return WriteBytes(address, data);
+                        var data = values.ToBytes();
+                        WriteBytes(address, data);
                     }
+                    break;
                 default:
                     throw new ArgumentException("Type not supported", t.GetType().ToString());
             }
         }
 
-        public Result WriteValue<T>(string address, T value)
-            where T : struct
+        public void WriteValue<T>(string address, T value) where T : struct
         {
-            return WriteValues(address, new T[] { value });
+            WriteValues(address, new T[] { value });
         }
 
-        public Result WriteValue<T>(McAddress1E address, T value)
-            where T : struct
+        public void WriteValue<T>(McAddress1E address, T value) where T : struct
         {
-            return WriteValues(address, new T[] { value });
+            WriteValues(address, new T[] { value });
         }
 
-        protected override bool ValidateReceivedData(ReadOnlySpan<byte> sendData, ReadOnlySpan<byte> writeData)
+        protected override bool ValidateReceivedData(byte[] writeData, byte[] readData, int size)
         {
-            if (writeData.Length == 4 && writeData[0] == sendData[0] + 0x80 && writeData[1] != OkEndCode)
+            if (size == 4 && writeData[0] == readData[0] + 0x80 && readData[1] != OkEndCode)
             {
                 //错误结束
                 var errorCode = writeData.Slice(2, 2).ToArray().ToHexString();
                 var errorData = writeData.Slice(3).ToArray().ToHexString();
-                throw new ReceivedException($"Response data error, error code:{errorCode},error data:{errorData}", sendData.ToArray(), writeData.ToArray(), DriverId);
+                throw new ReceivedException($"Response data error, error code:{errorCode},error data:{errorData}", writeData.ToArray(), readData.Slice(0, size).ToArray(), DriverId);
             }
-            else if (writeData.Length == writeData.Length && writeData[0] == sendData[0] + 0x80 && writeData[1] == OkEndCode)
+            else if (writeData.Length == size && writeData[0] == readData[0] + 0x80 && readData[1] == OkEndCode)
             {
                 //正确数据返回
                 return true;

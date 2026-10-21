@@ -1,7 +1,8 @@
-﻿using NProtocol.Base;
+using NProtocol.Base;
 using NProtocol.Connectors;
 using NProtocol.Enums;
 using NProtocol.Exceptions;
+using NProtocol.Extensions;
 using NProtocol.Protocols.S7.Enums;
 using System;
 
@@ -90,9 +91,9 @@ namespace NProtocol.Protocols.S7
             TsapPair = tsapPair;
         }
 
-        protected override bool ValidateReceivedData(ReadOnlySpan<byte> sendData, ReadOnlySpan<byte> receiveData)
+        protected override bool ValidateReceivedData(byte[] sendData, byte[] receiveData, int size)
         {
-            if (ValidateReadData(sendData, receiveData))
+            if (ValidateReadData(sendData, receiveData, size))
             {
                 ProtocolDataUnitReference++;
                 return true;
@@ -100,13 +101,13 @@ namespace NProtocol.Protocols.S7
             return false;
         }
 
-        private bool ValidateReadData(ReadOnlySpan<byte> sendData, ReadOnlySpan<byte> receiveData)
+        private bool ValidateReadData(byte[] sendData, byte[] receiveData, int size)
         {
-            if (receiveData.Length < 4)
+            if (size < 4)
                 return false;
             if (receiveData[0] != sendData[0] && receiveData[1] != sendData[1])
                 return false;
-            if (receiveData.Length != receiveData[2] * 256 + receiveData[3])
+            if (size != receiveData[2] * 256 + receiveData[3])
                 return false;
             var pduType = (CotpPduType)receiveData[5];
             switch (pduType)
@@ -129,7 +130,7 @@ namespace NProtocol.Protocols.S7
                     break;
                 case CotpPduType.ConnectConfirm: //连接请求
                     {
-                        if (receiveData.Length - 5 == receiveData[4] &&
+                        if (size - 5 == receiveData[4] &&
                             receiveData[10] == 0x00 &&
                             receiveData[11] == 0xC0 &&
                             receiveData[12] == 0x01 &&
@@ -164,7 +165,7 @@ namespace NProtocol.Protocols.S7
                                         {
                                             S7ErrorClass s7ErrorClass = (S7ErrorClass)receiveData[17];
                                             S7ErrorCode s7ErrorCode = (S7ErrorCode)receiveData[18];
-                                            throw new ReceivedException($"The header message is incorrect，S7ErrorClass：{s7ErrorClass},S7ErrorCode：{s7ErrorCode}", sendData.ToArray(), receiveData.ToArray(), DriverId);
+                                            throw new ReceivedException($"The header message is incorrect，S7ErrorClass：{s7ErrorClass},S7ErrorCode：{s7ErrorCode}", sendData, receiveData.Slice(0, size), DriverId);
                                         }
 
                                         //ReturnCode
@@ -189,7 +190,7 @@ namespace NProtocol.Protocols.S7
                                             S7ErrorCode s7ErrorCode = (S7ErrorCode)receiveData[18];
                                             if (receiveData[27] != 0 || receiveData[28] != 0)
                                             {
-                                                throw new ReceivedException($"The header message is incorrect，S7ErrorClass：{s7ErrorClass},S7ErrorCode：{s7ErrorCode}", sendData.ToArray(), receiveData.ToArray(), DriverId);
+                                                throw new ReceivedException($"The header message is incorrect，S7ErrorClass：{s7ErrorClass},S7ErrorCode：{s7ErrorCode}", sendData, receiveData.Slice(0, size), DriverId);
                                             }
                                         }
                                         return true;

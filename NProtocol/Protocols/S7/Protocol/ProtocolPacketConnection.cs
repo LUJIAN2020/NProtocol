@@ -1,7 +1,6 @@
-﻿using System.ComponentModel;
-using NProtocol.Base;
 using NProtocol.Extensions;
 using NProtocol.Protocols.S7.Enums;
+using System.ComponentModel;
 
 namespace NProtocol.Protocols.S7
 {
@@ -24,7 +23,7 @@ namespace NProtocol.Protocols.S7
         /// </summary>
         /// <returns></returns>
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public Result ConnectionRequest()
+        public void ConnectionRequest()
         {
             // Send:
             // TPKT 03 00 00 16
@@ -33,10 +32,10 @@ namespace NProtocol.Protocols.S7
             // Receive:
             // TPKT 03 00 00 16
             // COTP 11 d0 00 01 00 42 00 c0 01 0a c1 02 01 00 c2 02 03 01
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 var sendData = GetConnectionRequestPacket();
-                return NoLockExecute(sendData);
+                NoLockExecute(sendData);
             });
         }
 
@@ -45,7 +44,7 @@ namespace NProtocol.Protocols.S7
         /// </summary>
         /// <returns></returns>
         [EditorBrowsable(EditorBrowsableState.Never)]
-        public Result ConnectionSetup()
+        public void ConnectionSetup()
         {
             // Send:
             // TPKT   03 00 00 19
@@ -60,10 +59,10 @@ namespace NProtocol.Protocols.S7
             // S7 Comm
             //   Header      32 03 00 00 00 01 00 08 00 00 00 00
             //   Parameter   f0 00 00 01 00 01 03 c0
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 var sendData = GetS7ConnectionSetupPacket();
-                return NoLockExecute(sendData);
+                NoLockExecute(sendData);
             });
         }
 

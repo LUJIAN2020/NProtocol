@@ -1,4 +1,4 @@
-﻿using NProtocol.Base;
+using NProtocol.Base;
 using NProtocol.Connectors;
 using NProtocol.Enums;
 using NProtocol.Exceptions;
@@ -66,14 +66,7 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="writeLength">Write length</param>
         /// <returns></returns>
         /// <exception cref="FormatException"></exception>
-        private byte[] CreatePDU(
-            byte unitId,
-            FuncCode funcCode,
-            ushort readBeginAddress = 0,
-            ushort readLength = 0,
-            ushort writeBeginAddress = 0,
-            ushort writeLength = 0
-        )
+        private byte[] CreatePDU(byte unitId, FuncCode funcCode, ushort readBeginAddress = 0, ushort readLength = 0, ushort writeBeginAddress = 0, ushort writeLength = 0)
         {
             byte[] pdu = [];
             switch (funcCode)
@@ -359,7 +352,7 @@ namespace NProtocol.Protocols.Modbus
             }
             return adu;
         }
-        protected override bool ValidateReceivedData(ReadOnlySpan<byte> writeData, ReadOnlySpan<byte> readData)
+        protected override bool ValidateReceivedData(byte[] writeData, byte[] readData, int size)
         {
             var mode = ModbusConnectMode;
             switch (mode)
@@ -368,13 +361,13 @@ namespace NProtocol.Protocols.Modbus
                 case ModbusConnectMode.RtuOverTcp:
                 case ModbusConnectMode.RtuOverUdp:
                     {
-                        return ValidateReceivedModbusRtuData(writeData, readData);
+                        return ValidateReceivedModbusRtuData(writeData, readData, size);
                     }
                 case ModbusConnectMode.Tcp:
                 case ModbusConnectMode.Udp:
                     if (readData.Length >= 9)
                     {
-                        return ValidateReceivedModbusTcpData(writeData, readData);
+                        return ValidateReceivedModbusTcpData(writeData, readData, size);
                     }
                     break;
             }
@@ -387,11 +380,11 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="receiveData"></param>
         /// <param name="offset"></param>
         /// <exception cref="ReceivedException"></exception>
-        private void ValidateCrcFromRtu(ReadOnlySpan<byte> sendData, ReadOnlySpan<byte> receiveData, int offset)
+        private void ValidateCrcFromRtu(byte[] sendData, byte[] receiveData, int offset)
         {
-            var crc = receiveData.Slice(0, offset - 2).ToArray().ToCrc();
+            var crc = receiveData.Slice(0, offset - 2).ToCrc();
             if (receiveData[offset - 2] != crc[0] && receiveData[offset - 1] != crc[1])
-                throw new ReceivedException("Returns data CRC error", sendData.ToArray(), receiveData.ToArray(), DriverId);
+                throw new ReceivedException("Returns data CRC error", sendData, receiveData.Slice(0, offset), DriverId);
         }
         /// <summary>
         /// Verify the length of read and write data
@@ -446,11 +439,14 @@ namespace NProtocol.Protocols.Modbus
                     break;
             }
         }
-        private bool ValidateReceivedModbusRtuData(ReadOnlySpan<byte> sendData, ReadOnlySpan<byte> receiveData)
+        private bool ValidateReceivedModbusRtuData(byte[] sendData, byte[] receiveData, int size)
         {
             //站号不一致，抛异常
             if (receiveData[0] != sendData[0])
-                throw new ReceivedException("The station numbers for sending and receiving are inconsistent", sendData.ToArray(), receiveData.ToArray(), DriverId);
+                throw new ReceivedException("The station numbers for sending and receiving are inconsistent",
+                    sendData,
+                    receiveData.Slice(0, size),
+                    DriverId);
 
             //功能码错误，抛异常
             if (receiveData[1] == sendData[1] + 0x80)
@@ -458,12 +454,18 @@ namespace NProtocol.Protocols.Modbus
                 //错误回复，有错误码，抛异常
                 byte abnormalCode = receiveData[1];
                 byte errorCode = receiveData[2];
-                throw new ModbusErrorCodeException(abnormalCode, errorCode, sendData.ToArray(), receiveData.ToArray(), DriverId);
+                throw new ModbusErrorCodeException(abnormalCode, errorCode,
+                    sendData,
+                    receiveData.Slice(0, size),
+                    DriverId);
             }
 
             //功能码不一致，抛异常
             if (receiveData[1] != sendData[1])
-                throw new ReceivedException("The function codes for sending and receiving are inconsistent", sendData.ToArray(), receiveData.ToArray(), DriverId);
+                throw new ReceivedException("The function codes for sending and receiving are inconsistent",
+                    sendData,
+                    receiveData.Slice(0, size),
+                    DriverId);
 
             //正确回复
             var funcCode = (FuncCode)receiveData[1];
@@ -477,10 +479,10 @@ namespace NProtocol.Protocols.Modbus
                     {
                         //读数据会返回数据长度和数据
                         //设备Id+功能码+数据长度+数据+CRC
-                        if (receiveData[2] + 5 == receiveData.Length)
+                        if (receiveData[2] + 5 == size)
                         {
                             //返回长度一致后校验CRC，不正常抛异常
-                            ValidateCrcFromRtu(sendData, receiveData, receiveData.Length);
+                            ValidateCrcFromRtu(sendData, receiveData, size);
 
                             //正确返回，直接返回
                             return true;
@@ -500,7 +502,7 @@ namespace NProtocol.Protocols.Modbus
                             && sendData[5] == receiveData[5])
                         {
                             //返回长度一致后校验CRC，不正常抛异常
-                            ValidateCrcFromRtu(sendData, receiveData, receiveData.Length);
+                            ValidateCrcFromRtu(sendData, receiveData, size);
 
                             //正确返回，直接返回
                             return true;
@@ -510,13 +512,13 @@ namespace NProtocol.Protocols.Modbus
             }
             return false;
         }
-        private bool ValidateReceivedModbusTcpData(ReadOnlySpan<byte> sendData, ReadOnlySpan<byte> receiveData)
+        private bool ValidateReceivedModbusTcpData(byte[] sendData, byte[] receiveData, int size)
         {
             if (receiveData[0] == sendData[0] &&
                 receiveData[1] == sendData[1] &&
                 receiveData[2] == sendData[2] &&
                 receiveData[3] == sendData[3] &&
-                receiveData[5] + receiveData[4] * 256 + 6 == receiveData.Length &&
+                receiveData[5] + receiveData[4] * 256 + 6 == size &&
                 receiveData[6] == sendData[6] &&
                 receiveData[7] == sendData[7])
             {
@@ -534,7 +536,7 @@ namespace NProtocol.Protocols.Modbus
                         {
                             //读数据会返回数据长度和数据
                             //设备Id+功能码+数据长度+数据+CRC
-                            if (receiveData[8] + 9 == receiveData.Length)
+                            if (receiveData[8] + 9 == size)
                             {
                                 //正确返回，直接返回
                                 return true;
@@ -563,16 +565,16 @@ namespace NProtocol.Protocols.Modbus
             else if (receiveData[7] == sendData[7] + 0x80)
             {
                 //错误回复，直接返回
-                var errorCode = string.Join(" ", receiveData.Slice(7, 2).ToArray().Select(c => $"0x{c:X2}"));
-                throw new ReceivedException($"Return data error, error code：{errorCode}", sendData.ToArray(), receiveData.ToArray(), DriverId);
+                var errorCode = receiveData.ToUInt16(7);
+                throw new ReceivedException($"Return data error, error code：{errorCode}", sendData, receiveData.Slice(0, size), DriverId);
             }
             else
             {
-                throw new ReceivedException("Returns data parsing exception", sendData.ToArray(), receiveData.ToArray(), DriverId);
+                throw new ReceivedException("Returns data parsing exception", sendData, receiveData.Slice(0, size), DriverId);
             }
             return false;
         }
-        private ReadOnlySpan<byte> GetPayloadData(ReadOnlySpan<byte> readData)
+        private byte[] GetPayloadData(byte[] readData)
         {
             var mode = ModbusConnectMode;
             switch (mode)
@@ -590,7 +592,7 @@ namespace NProtocol.Protocols.Modbus
                     throw new Exception($"Unsupported connection mode,{mode}");
             }
         }
-        private ReadOnlySpan<byte> GetModbusRtuPayloadData(ReadOnlySpan<byte> receiveData)
+        private byte[] GetModbusRtuPayloadData(byte[] receiveData)
         {
             var funcCode = (FuncCode)receiveData[1];
             switch (funcCode)
@@ -608,12 +610,12 @@ namespace NProtocol.Protocols.Modbus
                 case FuncCode.WriteMultipleCoils:
                 case FuncCode.WriteMultipleRegisters:
                     {
-                        return receiveData.Slice(0, receiveData.Length);
+                        return receiveData;
                     }
             }
-            return ReadOnlySpan<byte>.Empty;
+            return Array.Empty<byte>();
         }
-        private ReadOnlySpan<byte> GetModbusTcpData(ReadOnlySpan<byte> receiveData)
+        private byte[] GetModbusTcpData(byte[] receiveData)
         {
             var funcCode = (FuncCode)receiveData[7];
             switch (funcCode)
@@ -631,10 +633,10 @@ namespace NProtocol.Protocols.Modbus
                 case FuncCode.WriteMultipleCoils:
                 case FuncCode.WriteMultipleRegisters:
                     {
-                        return receiveData.Slice(0, receiveData.Length);
+                        return receiveData;
                     }
             }
-            return ReadOnlySpan<byte>.Empty;
+            return Array.Empty<byte>();
         }
 
         /// <summary>
@@ -645,14 +647,13 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="beginAddress"></param>
         /// <param name="length"></param>
         /// <returns></returns>
-        private Result<byte[]> ReadBytes(FuncCode funcCode, byte unitId, ushort beginAddress, ushort length)
+        private byte[] ReadBytes(FuncCode funcCode, byte unitId, ushort beginAddress, ushort length)
         {
             return EnqueueExecute(() =>
             {
                 var sendData = CreateADU(ReadOrWrite.Read, ModbusConnectMode, unitId, funcCode, beginAddress, length);
                 var result = NoLockExecute(sendData);
-                var payload = GetPayloadData(result.ReceivedData);
-                return result.ToResult(payload.ToArray());
+                return GetPayloadData(result);
             });
         }
 
@@ -664,11 +665,10 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="beginAddress"></param>
         /// <param name="length"></param>
         /// <returns></returns>
-        private Result<bool[]> ReadBooleans(FuncCode funcCode, byte unitId, ushort beginAddress, ushort length)
+        private bool[] ReadBooleans(FuncCode funcCode, byte unitId, ushort beginAddress, ushort length)
         {
             var result = ReadBytes(funcCode, unitId, beginAddress, length);
-            var values = result.Value.ToBooleans().Slice(0, length);
-            return result.ToResult(values);
+            return result.ToBooleans().Slice(0, length);
         }
 
         /// <summary>
@@ -678,7 +678,7 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="beginAddress"></param>
         /// <param name="length"></param>
         /// <returns></returns>
-        public Result<bool[]> ReadCoils(byte unitId, ushort beginAddress, ushort length)
+        public bool[] ReadCoils(byte unitId, ushort beginAddress, ushort length)
         {
             return ReadBooleans(FuncCode.ReadCoils, unitId, beginAddress, length);
         }
@@ -690,7 +690,7 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="beginAddress"></param>
         /// <param name="length"></param>
         /// <returns></returns>
-        public Result<bool[]> ReadDiscreteInputs(byte unitId, ushort beginAddress, ushort length)
+        public bool[] ReadDiscreteInputs(byte unitId, ushort beginAddress, ushort length)
         {
             return ReadBooleans(FuncCode.ReadDiscreteInputs, unitId, beginAddress, length);
         }
@@ -702,7 +702,7 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="beginAddress"></param>
         /// <param name="length"></param>
         /// <returns></returns>
-        public Result<byte[]> ReadHoldingRegisters(byte unitId, ushort beginAddress, ushort length)
+        public byte[] ReadHoldingRegisters(byte unitId, ushort beginAddress, ushort length)
         {
             return ReadBytes(FuncCode.ReadHoldingRegisters, unitId, beginAddress, length);
         }
@@ -715,16 +715,10 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="beginAddress"></param>
         /// <param name="format"></param>
         /// <returns></returns>
-        public Result<T> ReadHoldingRegister<T>(
-            byte unitId,
-            ushort beginAddress,
-            ByteFormat format = ByteFormat.AB
-        )
-            where T : struct
+        public T ReadHoldingRegister<T>(byte unitId, ushort beginAddress, ByteFormat format = ByteFormat.AB) where T : struct
         {
             var result = ReadHoldingRegisters<T>(unitId, beginAddress, 1, format);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            return result[0];
         }
 
         /// <summary>
@@ -736,19 +730,12 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="length"></param>
         /// <param name="format"></param>
         /// <returns></returns>
-        public Result<T[]> ReadHoldingRegisters<T>(
-            byte unitId,
-            ushort beginAddress,
-            byte length,
-            ByteFormat format = ByteFormat.AB
-        )
-            where T : struct
+        public T[] ReadHoldingRegisters<T>(byte unitId, ushort beginAddress, byte length, ByteFormat format = ByteFormat.AB) where T : struct
         {
             ValidateTypeFromByteFormat<T>(format);
             int wordSize = GetWordSize(format);
             var result = ReadHoldingRegisters(unitId, beginAddress, (byte)(length * wordSize));
-            var values = GetValuesFromByteFormat<T>(result.Value, format);
-            return result.ToResult(values);
+            return GetValuesFromByteFormat<T>(result, format);
         }
 
         /// <summary>
@@ -758,7 +745,7 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="beginAddress"></param>
         /// <param name="length"></param>
         /// <returns></returns>
-        public Result<byte[]> ReadInputRegisters(byte unitId, ushort beginAddress, ushort length)
+        public byte[] ReadInputRegisters(byte unitId, ushort beginAddress, ushort length)
         {
             return ReadBytes(FuncCode.ReadInputRegisters, unitId, beginAddress, length);
         }
@@ -771,16 +758,10 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="beginAddress"></param>
         /// <param name="format"></param>
         /// <returns></returns>
-        public Result<T> ReadInputRegister<T>(
-            byte unitId,
-            ushort beginAddress,
-            ByteFormat format = ByteFormat.AB
-        )
-            where T : struct
+        public T ReadInputRegister<T>(byte unitId, ushort beginAddress, ByteFormat format = ByteFormat.AB) where T : struct
         {
             var result = ReadInputRegisters<T>(unitId, beginAddress, 1, format);
-            var value = result.Value.FirstOrDefault();
-            return result.ToResult(value);
+            return result[0];
         }
 
         /// <summary>
@@ -792,13 +773,12 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="length"></param>
         /// <param name="format"></param>
         /// <returns></returns>
-        public Result<T[]> ReadInputRegisters<T>(byte unitId, ushort beginAddress, byte length, ByteFormat format = ByteFormat.AB) where T : struct
+        public T[] ReadInputRegisters<T>(byte unitId, ushort beginAddress, byte length, ByteFormat format = ByteFormat.AB) where T : struct
         {
             ValidateTypeFromByteFormat<T>(format);
             int wordSize = GetWordSize(format);
             var result = ReadBytes(FuncCode.ReadInputRegisters, unitId, beginAddress, (byte)(length * wordSize));
-            var values = GetValuesFromByteFormat<T>(result.Value, format);
-            return result.ToResult(values);
+            return GetValuesFromByteFormat<T>(result, format);
         }
 
         /// <summary>
@@ -994,22 +974,22 @@ namespace NProtocol.Protocols.Modbus
             };
         }
 
-        private Result WriteMultipleValues(FuncCode funcCode, byte unitId, ushort beginAddress, ushort length, byte[] writeData)
+        private void WriteMultipleValues(FuncCode funcCode, byte unitId, ushort beginAddress, ushort length, byte[] writeData)
         {
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 var sendData = CreateADU(ReadOrWrite.Write, ModbusConnectMode, unitId, funcCode, writeBeginAddress: beginAddress, writeLength: length, writeData: writeData);
-                return NoLockExecute(sendData);
+                NoLockExecute(sendData);
             });
         }
 
-        private Result WriteMultipleCoils(byte unitId, ushort beginAddress, ushort length, byte[] writeData)
+        private void WriteMultipleCoils(byte unitId, ushort beginAddress, ushort length, byte[] writeData)
         {
             int writeDataLen = length % 8 > 0 ? length / 8 + 1 : length / 8;
             if (writeDataLen != writeData.Length)
                 throw new FormatException("The written data does not match the write length. The minimum write length is 1 byte");
 
-            return WriteMultipleValues(FuncCode.WriteMultipleCoils, unitId, beginAddress, length, writeData);
+            WriteMultipleValues(FuncCode.WriteMultipleCoils, unitId, beginAddress, length, writeData);
         }
 
         /// <summary>
@@ -1018,16 +998,16 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="unitId"></param>
         /// <param name="beginAddress"></param>
         /// <param name="value"></param>
-        public Result WriteSingleCoil(byte unitId, ushort beginAddress, bool value)
+        public void WriteSingleCoil(byte unitId, ushort beginAddress, bool value)
         {
             var writeData = SingleCoilConverterToBytes(value);
-            return WriteMultipleValues(
-                FuncCode.WriteSingleCoil,
-                unitId,
-                beginAddress,
-                1,
-                writeData
-            );
+            WriteMultipleValues(
+               FuncCode.WriteSingleCoil,
+               unitId,
+               beginAddress,
+               1,
+               writeData
+           );
         }
 
         /// <summary>
@@ -1036,10 +1016,10 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="unitId"></param>
         /// <param name="beginAddress"></param>
         /// <param name="writeData"></param>
-        public Result WriteMultipleCoils(byte unitId, ushort beginAddress, params bool[] writeData)
+        public void WriteMultipleCoils(byte unitId, ushort beginAddress, params bool[] writeData)
         {
             var buffer = writeData.ToBytes();
-            return WriteMultipleCoils(unitId, beginAddress, (ushort)writeData.Length, buffer);
+            WriteMultipleCoils(unitId, beginAddress, (ushort)writeData.Length, buffer);
         }
 
         /// <summary>
@@ -1048,15 +1028,15 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="unitId"></param>
         /// <param name="beginAddress"></param>
         /// <param name="value"></param>
-        public Result WriteSingleRegister(byte unitId, ushort beginAddress, short value)
+        public void WriteSingleRegister(byte unitId, ushort beginAddress, short value)
         {
-            return WriteMultipleValues(
-                FuncCode.WriteSingleRegister,
-                unitId,
-                beginAddress,
-                1,
-                value.ToBytes(false)
-            );
+            WriteMultipleValues(
+               FuncCode.WriteSingleRegister,
+               unitId,
+               beginAddress,
+               1,
+               value.ToBytes(false)
+           );
         }
 
         /// <summary>
@@ -1065,15 +1045,15 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="unitId"></param>
         /// <param name="beginAddress"></param>
         /// <param name="value"></param>
-        public Result WriteSingleRegister(byte unitId, ushort beginAddress, ushort value)
+        public void WriteSingleRegister(byte unitId, ushort beginAddress, ushort value)
         {
-            return WriteMultipleValues(
-                FuncCode.WriteSingleRegister,
-                unitId,
-                beginAddress,
-                1,
-                value.ToBytes(false)
-            );
+            WriteMultipleValues(
+               FuncCode.WriteSingleRegister,
+               unitId,
+               beginAddress,
+               1,
+               value.ToBytes(false)
+           );
         }
 
         /// <summary>
@@ -1082,7 +1062,7 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="unitId"></param>
         /// <param name="beginAddress"></param>
         /// <param name="writeData"></param>
-        public Result WriteMultipleRegisters<T>(
+        public void WriteMultipleRegisters<T>(
             byte unitId,
             ushort beginAddress,
             params T[] writeData
@@ -1092,13 +1072,13 @@ namespace NProtocol.Protocols.Modbus
             ValidateWriteType(typeof(T));
             var data = writeData.ToBytesFromValues(false);
             int wordSize = writeData.Select(c => GetWordSizeFromValueType(c)).Sum();
-            return WriteMultipleValues(
-                FuncCode.WriteMultipleRegisters,
-                unitId,
-                beginAddress,
-                (ushort)wordSize,
-                data
-            );
+            WriteMultipleValues(
+               FuncCode.WriteMultipleRegisters,
+               unitId,
+               beginAddress,
+               (ushort)wordSize,
+               data
+           );
         }
 
         /// <summary>
@@ -1110,7 +1090,7 @@ namespace NProtocol.Protocols.Modbus
         /// <param name="writeBeginAddress">Write the starting address</param>
         /// <param name="writeData">Write data with a minimum write unit of 1Word=2Byte</param>
         /// <returns></returns>
-        public Result<ushort[]> ReadWriteMultipleRegisters(byte unitId, ushort readBeginAddress, ushort readLength, ushort writeBeginAddress, ushort[] writeData)
+        public ushort[] ReadWriteMultipleRegisters(byte unitId, ushort readBeginAddress, ushort readLength, ushort writeBeginAddress, ushort[] writeData)
         {
             return EnqueueExecute(() =>
             {
@@ -1118,9 +1098,8 @@ namespace NProtocol.Protocols.Modbus
                     readBeginAddress, readLength,
                     writeBeginAddress, (ushort)writeData.Length, writeData.ToBytes(false));
                 var result = NoLockExecute(sendData);
-                var payload = GetPayloadData(result.ReceivedData);
-                var value = payload.ToArray().ToUInt16Array(true);
-                return result.ToResult(value);
+                var payload = GetPayloadData(result);
+                return payload.ToUInt16Array(false);
             });
         }
 

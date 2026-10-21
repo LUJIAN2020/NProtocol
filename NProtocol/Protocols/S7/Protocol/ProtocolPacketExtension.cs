@@ -1,10 +1,9 @@
-﻿using System;
-using System.Text;
-using NProtocol.Base;
 using NProtocol.Extensions;
 using NProtocol.Protocols.S7.CpuInfo;
 using NProtocol.Protocols.S7.Enums;
 using NProtocol.Protocols.S7.Enums.UserData;
+using System;
+using System.Text;
 
 namespace NProtocol.Protocols.S7
 {
@@ -52,7 +51,7 @@ namespace NProtocol.Protocols.S7
         /// Read CPU time
         /// </summary>
         /// <returns></returns>
-        public Result<DateTime> GetCpuDateTime()
+        public DateTime GetCpuDateTime()
         {
             return EnqueueExecute(() =>
             {
@@ -63,7 +62,7 @@ namespace NProtocol.Protocols.S7
                     data
                 );
                 var result = NoLockExecute(sendData);
-                var receivedData = result.ReceivedData;
+                var receivedData = result;
                 int recLen = receivedData[31] * 256 + receivedData[32];
                 recLen = GetReceivePaloadDataLength(receivedData[30], recLen);
                 var readBytes = new byte[recLen];
@@ -80,7 +79,7 @@ namespace NProtocol.Protocols.S7
                 string timeString =
                     $"{year:00}-{month:00}-{day:00} {hour:00}:{minute:00}:{second:00}.{millisecond:000}";
                 DateTime.TryParse(timeString, out DateTime dateTime);
-                return result.ToResult(dateTime);
+                return dateTime;
             });
         }
 
@@ -89,16 +88,15 @@ namespace NProtocol.Protocols.S7
         /// </summary>
         /// <param name="dateTime"></param>
         /// <returns></returns>
-        public Result SetCpuDateTime(DateTime dateTime)
+        public void SetCpuDateTime(DateTime dateTime)
         {
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 byte year1 = Convert.ToByte(dateTime.Year.ToString().Substring(0, 2), 16);
                 byte year2 = Convert.ToByte(dateTime.Year.ToString().Substring(2, 2), 16);
                 byte month = Convert.ToByte(dateTime.Month.ToString(), 16);
                 byte day = Convert.ToByte(dateTime.Day.ToString(), 16);
                 byte hour = Convert.ToByte(dateTime.Hour.ToString(), 16);
-                ;
                 byte minute = Convert.ToByte(dateTime.Minute.ToString(), 16);
                 byte second = Convert.ToByte(dateTime.Second.ToString(), 16);
                 int mw = (dateTime.Millisecond << 4) + ((byte)dateTime.DayOfWeek & 0x0F);
@@ -126,7 +124,7 @@ namespace NProtocol.Protocols.S7
                     (byte)TimeSubFunction.SetClock,
                     data
                 );
-                return NoLockExecute(sendData);
+                NoLockExecute(sendData);
             });
         }
 
@@ -134,7 +132,7 @@ namespace NProtocol.Protocols.S7
         /// Get CPU status
         /// </summary>
         /// <returns></returns>
-        public Result<CpuStatus> ReadCpuStatus()
+        public CpuStatus ReadCpuStatus()
         {
             return EnqueueExecute(() =>
             {
@@ -155,14 +153,14 @@ namespace NProtocol.Protocols.S7
                     data
                 );
                 var result = NoLockExecute(sendData);
-                var receivedData = result.ReceivedData;
+                var receivedData = result;
                 int payloadLength = receivedData[31] * 256 + receivedData[32];
                 var payload = receivedData.Slice(33);
-                ushort szlId = payload.Slice(0, 2).ToUInt16(true);
-                ushort szlIndex = payload.Slice(2, 2).ToUInt16(true);
-                ushort szlPartialListLength = payload.Slice(4, 2).ToUInt16(true);
-                ushort szlPartialListCount = payload.Slice(6, 2).ToUInt16(true);
-                ushort ereig = payload.Slice(8, 2).ToUInt16(true);
+                ushort szlId = payload.ToUInt16(0);
+                ushort szlIndex = payload.ToUInt16(2);
+                ushort szlPartialListLength = payload.ToUInt16(4);
+                ushort szlPartialListCount = payload.ToUInt16(6);
+                ushort ereig = payload.ToUInt16(8);
                 byte ae = payload[10];
                 var status = (CpuStatus)payload[11];
                 var reserved = payload.Slice(12, 4);
@@ -183,7 +181,7 @@ namespace NProtocol.Protocols.S7
                 string timeString =
                     $"{year:00}-{month:00}-{day:00} {hour:00}:{minute:00}:{second:00}.{millisecond:000}";
                 DateTime.TryParse(timeString, out DateTime dateTime);
-                return result.ToResult(status);
+                return status;
             });
         }
 
@@ -191,9 +189,9 @@ namespace NProtocol.Protocols.S7
         /// Set CPU to stop
         /// </summary>
         /// <returns></returns>
-        public Result SetCpuStop()
+        public void SetCpuStop()
         {
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 var tpkt = CreateTpktPacket();
                 var cotp = CreateCotpFuctionPacket(CotpPduType.Data);
@@ -202,7 +200,7 @@ namespace NProtocol.Protocols.S7
                 byte[] cmdLength = ((ushort)packet.Length).ToBytes();
                 packet[2] = cmdLength[0];
                 packet[3] = cmdLength[1];
-                return NoLockExecute(packet);
+                NoLockExecute(packet);
             });
         }
 
@@ -210,9 +208,9 @@ namespace NProtocol.Protocols.S7
         /// Hot restart
         /// </summary>
         /// <returns></returns>
-        public Result SetCpuHotRestart()
+        public void SetCpuHotRestart()
         {
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 var tpkt = CreateTpktPacket();
                 var cotp = CreateCotpFuctionPacket(CotpPduType.Data);
@@ -246,7 +244,7 @@ namespace NProtocol.Protocols.S7
                 byte[] cmdLength = ((ushort)packet.Length).ToBytes();
                 packet[2] = cmdLength[0];
                 packet[3] = cmdLength[1];
-                return NoLockExecute(packet);
+                NoLockExecute(packet);
             });
         }
 
@@ -254,9 +252,9 @@ namespace NProtocol.Protocols.S7
         /// Cold restart
         /// </summary>
         /// <returns></returns>
-        public Result SetCpuColdRestart()
+        public void SetCpuColdRestart()
         {
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 var tpkt = CreateTpktPacket();
                 var cotp = CreateCotpFuctionPacket(CotpPduType.Data);
@@ -292,7 +290,7 @@ namespace NProtocol.Protocols.S7
                 byte[] cmdLength = ((ushort)packet.Length).ToBytes();
                 packet[2] = cmdLength[0];
                 packet[3] = cmdLength[1];
-                return NoLockExecute(packet);
+                NoLockExecute(packet);
             });
         }
 
@@ -300,7 +298,7 @@ namespace NProtocol.Protocols.S7
         /// Get CPU system information
         /// </summary>
         /// <returns></returns>
-        public Result<CpuModelInfo> GetCpuModelInfo()
+        public CpuModelInfo GetCpuModelInfo()
         {
             return EnqueueExecute(() =>
             {
@@ -321,15 +319,15 @@ namespace NProtocol.Protocols.S7
                     data
                 );
                 var result = NoLockExecute(sendData);
-                var receivedData = result.ReceivedData;
+                var receivedData = result;
                 int payloadLength = receivedData[31] * 256 + receivedData[32];
                 var payload = receivedData.Slice(33);
-                ushort szlId = payload.Slice(0, 2).ToUInt16(true);
-                ushort szlIndex = payload.Slice(2, 2).ToUInt16(true);
-                ushort szlPartialListLength = payload.Slice(4, 2).ToUInt16(true);
-                ushort szlPartialListCount = payload.Slice(6, 2).ToUInt16(true);
+                ushort szlId = payload.ToUInt16(0);
+                ushort szlIndex = payload.ToUInt16(2);
+                ushort szlPartialListLength = payload.ToUInt16(4);
+                ushort szlPartialListCount = payload.ToUInt16(6);
                 var info = new CpuModelInfo(payload.Slice(8), Encoding.ASCII);
-                return result.ToResult(info);
+                return info;
             });
         }
 
@@ -337,7 +335,7 @@ namespace NProtocol.Protocols.S7
         /// Get CPU component information
         /// </summary>
         /// <returns></returns>
-        public Result<CpuCompnenetInfo> GetCpuComponentInfo()
+        public CpuCompnenetInfo GetCpuComponentInfo()
         {
             return EnqueueExecute(() =>
             {
@@ -358,15 +356,15 @@ namespace NProtocol.Protocols.S7
                     data
                 );
                 var result = NoLockExecute(sendData);
-                var receivedData = result.ReceivedData;
+                var receivedData = result;
                 int payloadLength = receivedData[31] * 256 + receivedData[32];
                 var payload = receivedData.Slice(33);
-                ushort szlId = payload.Slice(0, 2).ToUInt16(true);
-                ushort szlIndex = payload.Slice(2, 2).ToUInt16(true);
-                ushort szlPartialListLength = payload.Slice(4, 2).ToUInt16(true);
-                ushort szlPartialListCount = payload.Slice(6, 2).ToUInt16(true);
+                ushort szlId = payload.ToUInt16(0);
+                ushort szlIndex = payload.ToUInt16(2);
+                ushort szlPartialListLength = payload.ToUInt16(4);
+                ushort szlPartialListCount = payload.ToUInt16(6);
                 var info = new CpuCompnenetInfo(payload.Slice(8), Encoding.ASCII);
-                return result.ToResult(info);
+                return info;
             });
         }
 
@@ -374,7 +372,7 @@ namespace NProtocol.Protocols.S7
         /// Get CPU communication capability information
         /// </summary>
         /// <returns></returns>
-        public Result<CpuCommunicationCapabilityInfo> GetCpuCommunicationCapabilityInfo()
+        public CpuCommunicationCapabilityInfo GetCpuCommunicationCapabilityInfo()
         {
             return EnqueueExecute(() =>
             {
@@ -395,15 +393,15 @@ namespace NProtocol.Protocols.S7
                     data
                 );
                 var result = NoLockExecute(sendData);
-                var receivedData = result.ReceivedData;
+                var receivedData = result;
                 int payloadLength = receivedData[31] * 256 + receivedData[32];
                 var payload = receivedData.Slice(33);
-                ushort szlId = payload.Slice(0, 2).ToUInt16(true);
-                ushort szlIndex = payload.Slice(2, 2).ToUInt16(true);
-                ushort szlPartialListLength = payload.Slice(4, 2).ToUInt16(true);
-                ushort szlPartialListCount = payload.Slice(6, 2).ToUInt16(true);
+                ushort szlId = payload.ToUInt16(0);
+                ushort szlIndex = payload.ToUInt16(2);
+                ushort szlPartialListLength = payload.ToUInt16(4);
+                ushort szlPartialListCount = payload.ToUInt16(6);
                 var info = new CpuCommunicationCapabilityInfo(payload.Slice(8));
-                return result.ToResult(info);
+                return info;
             });
         }
     }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -40,8 +40,12 @@ namespace NProtocol.Extensions
             bool[] result = new bool[bytes.Length * 8];
             for (int i = 0; i < bytes.Length; i++)
             {
-                bool[] data = ToBooleans(bytes[i]);
-                Buffer.BlockCopy(data, 0, result, i * 8, data.Length);
+                int offset = i * 8;
+                byte value = bytes[i];
+                for (int j = 0; j < 8; j++)
+                {
+                    result[offset + j] = (value & (1 << j)) != 0;
+                }
             }
             return result;
         }
@@ -53,7 +57,7 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static bool[] ToBooleans(this short value, bool isLittleEndian = true)
         {
-            return value.ToBytes(isLittleEndian).ToBooleans();
+            return ((ushort)value).ToBooleans(isLittleEndian);
         }
 
         /// <summary>
@@ -63,7 +67,18 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static bool[] ToBooleans(this ushort value, bool isLittleEndian = true)
         {
-            return ((short)value).ToBooleans(isLittleEndian);
+            bool[] result = new bool[16];
+            for (int i = 0; i < 16; i++)
+            {
+                int byteIndex = i >> 3;
+                int bitIndex = i & 7;
+                if (!isLittleEndian)
+                {
+                    byteIndex = 1 - byteIndex;
+                }
+                result[i] = (value & (1 << (byteIndex * 8 + bitIndex))) != 0;
+            }
+            return result;
         }
 
         /// <summary>
@@ -73,7 +88,7 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static bool[] ToBooleans(this int value, bool isLittleEndian = true)
         {
-            return value.ToBytes(isLittleEndian).ToBooleans();
+            return ((uint)value).ToBooleans(isLittleEndian);
         }
 
         /// <summary>
@@ -83,7 +98,18 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static bool[] ToBooleans(this uint value, bool isLittleEndian = true)
         {
-            return value.ToBytes(isLittleEndian).ToBooleans();
+            bool[] result = new bool[32];
+            for (int i = 0; i < 32; i++)
+            {
+                int byteIndex = i >> 3;
+                int bitIndex = i & 7;
+                if (!isLittleEndian)
+                {
+                    byteIndex = 3 - byteIndex;
+                }
+                result[i] = (value & (1u << (byteIndex * 8 + bitIndex))) != 0;
+            }
+            return result;
         }
 
         /// <summary>
@@ -94,7 +120,7 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static bool[] ToBooleans(this long value, bool isLittleEndian = true)
         {
-            return value.ToBytes(isLittleEndian).ToBooleans();
+            return ((ulong)value).ToBooleans(isLittleEndian);
         }
 
         /// <summary>
@@ -105,7 +131,18 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static bool[] ToBooleans(this ulong value, bool isLittleEndian = true)
         {
-            return value.ToBytes(isLittleEndian).ToBooleans();
+            bool[] result = new bool[64];
+            for (int i = 0; i < 64; i++)
+            {
+                int byteIndex = i >> 3;
+                int bitIndex = i & 7;
+                if (!isLittleEndian)
+                {
+                    byteIndex = 7 - byteIndex;
+                }
+                result[i] = (value & (1UL << (byteIndex * 8 + bitIndex))) != 0;
+            }
+            return result;
         }
 
         /// <summary>
@@ -183,11 +220,7 @@ namespace NProtocol.Extensions
         public static byte ToByte(this bool[] bs)
         {
             if (bs.Length > 8)
-                throw new ArgumentOutOfRangeException(
-                    nameof(bs),
-                    bs.Length,
-                    "The array length must be <= 8"
-                );
+                throw new ArgumentOutOfRangeException(nameof(bs), bs.Length, "The array length must be <= 8");
 
             byte b = 0;
             for (int i = 0; i < bs.Length; i++)
@@ -207,15 +240,12 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static byte[] ToBytes(this bool[] bs)
         {
-            int size = bs.Length % 8 == 0 ? bs.Length / 8 : bs.Length / 8 + 1;
-            byte[] buffer = new byte[size];
-            for (int i = 0; i < buffer.Length; i++)
+            int length = bs.Length;
+            byte[] buffer = new byte[(length + 7) / 8];
+            for (int i = 0; i < length; i++)
             {
-                bool[] bs8 = new bool[8];
-                if (i + 1 == buffer.Length)
-                    bs8 = new bool[bs.Length - i * 8];
-                Buffer.BlockCopy(bs, i * 8, bs8, 0, bs8.Length);
-                buffer[i] = bs8.ToByte();
+                if (bs[i])
+                    buffer[i >> 3] |= (byte)(1 << (i & 7));
             }
             return buffer;
         }
@@ -228,9 +258,11 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static byte[] ToBytes(this short value, bool isLittleEndian = true)
         {
-            return isLittleEndian
-                ? BitConverter.GetBytes(value)
-                : BitConverter.GetBytes(value).Reverse().ToArray();
+            byte[] bytes = BitConverter.GetBytes(value);
+            if (isLittleEndian) return bytes;
+
+            Array.Reverse(bytes);
+            return bytes;
         }
 
         /// <summary>
@@ -241,9 +273,11 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static byte[] ToBytes(this ushort value, bool isLittleEndian = true)
         {
-            return isLittleEndian
-                ? BitConverter.GetBytes(value)
-                : BitConverter.GetBytes(value).Reverse().ToArray();
+            byte[] bytes = BitConverter.GetBytes(value);
+            if (isLittleEndian) return bytes;
+
+            Array.Reverse(bytes);
+            return bytes;
         }
 
         /// <summary>
@@ -254,9 +288,11 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static byte[] ToBytes(this int value, bool isLittleEndian = true)
         {
-            return isLittleEndian
-                ? BitConverter.GetBytes(value)
-                : BitConverter.GetBytes(value).Reverse().ToArray();
+            byte[] bytes = BitConverter.GetBytes(value);
+            if (isLittleEndian) return bytes;
+
+            Array.Reverse(bytes);
+            return bytes;
         }
 
         /// <summary>
@@ -267,9 +303,11 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static byte[] ToBytes(this uint value, bool isLittleEndian = true)
         {
-            return isLittleEndian
-                ? BitConverter.GetBytes(value)
-                : BitConverter.GetBytes(value).Reverse().ToArray();
+            byte[] bytes = BitConverter.GetBytes(value);
+            if (isLittleEndian) return bytes;
+
+            Array.Reverse(bytes);
+            return bytes;
         }
 
         /// <summary>
@@ -280,9 +318,11 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static byte[] ToBytes(this long value, bool isLittleEndian = true)
         {
-            return isLittleEndian
-                ? BitConverter.GetBytes(value)
-                : BitConverter.GetBytes(value).Reverse().ToArray();
+            byte[] bytes = BitConverter.GetBytes(value);
+            if (isLittleEndian) return bytes;
+
+            Array.Reverse(bytes);
+            return bytes;
         }
 
         /// <summary>
@@ -293,9 +333,11 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static byte[] ToBytes(this ulong value, bool isLittleEndian = true)
         {
-            return isLittleEndian
-                ? BitConverter.GetBytes(value)
-                : BitConverter.GetBytes(value).Reverse().ToArray();
+            byte[] bytes = BitConverter.GetBytes(value);
+            if (isLittleEndian) return bytes;
+
+            Array.Reverse(bytes);
+            return bytes;
         }
 
         /// <summary>
@@ -306,9 +348,11 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static byte[] ToBytes(this float value, bool isLittleEndian = true)
         {
-            return isLittleEndian
-                ? BitConverter.GetBytes(value)
-                : BitConverter.GetBytes(value).Reverse().ToArray();
+            byte[] bytes = BitConverter.GetBytes(value);
+            if (isLittleEndian) return bytes;
+
+            Array.Reverse(bytes);
+            return bytes;
         }
 
         /// <summary>
@@ -319,9 +363,11 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static byte[] ToBytes(this double value, bool isLittleEndian = true)
         {
-            return isLittleEndian
-                ? BitConverter.GetBytes(value)
-                : BitConverter.GetBytes(value).Reverse().ToArray();
+            byte[] bytes = BitConverter.GetBytes(value);
+            if (isLittleEndian) return bytes;
+
+            Array.Reverse(bytes);
+            return bytes;
         }
 
         /// <summary>
@@ -501,16 +547,21 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static short ToInt16(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length != 2)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be 2"
-                );
+            return buffer.ToInt16(0, isLittleEndian);
+        }
+        public static short ToInt16(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (start < 0 || start > buffer.Length - 2)
+                throw new ArgumentOutOfRangeException(nameof(buffer), buffer.Length, "The array length must be > start + 2");
 
             if (isLittleEndian)
-                Array.Reverse(buffer);
-            return BitConverter.ToInt16(buffer, 0);
+            {
+                return (short)(buffer[start] | (buffer[start + 1] << 8));
+            }
+            else
+            {
+                return (short)((buffer[start] << 8) | buffer[start + 1]);
+            }
         }
 
         /// <summary>
@@ -521,16 +572,21 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static ushort ToUInt16(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length != 2)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be 2"
-                );
+            return buffer.ToUInt16(0, isLittleEndian);
+        }
+        public static ushort ToUInt16(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (start < 0 || start > buffer.Length - 2)
+                throw new ArgumentOutOfRangeException(nameof(buffer), buffer.Length, "The array length must be > start + 2");
 
             if (isLittleEndian)
-                Array.Reverse(buffer);
-            return BitConverter.ToUInt16(buffer, 0);
+            {
+                return (ushort)(buffer[start] | (buffer[start + 1] << 8));
+            }
+            else
+            {
+                return (ushort)((buffer[start] << 8) | buffer[start + 1]);
+            }
         }
 
         /// <summary>
@@ -542,16 +598,27 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static int ToInt32(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length != 4)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be 4"
-                );
+            return buffer.ToInt32(0, isLittleEndian);
+        }
+        public static int ToInt32(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (start < 0 || start > buffer.Length - 4)
+                throw new ArgumentOutOfRangeException(nameof(buffer), buffer.Length, "The array length must be > start + 4");
 
             if (isLittleEndian)
-                Array.Reverse(buffer);
-            return BitConverter.ToInt32(buffer, 0);
+            {
+                return buffer[start]
+                     | (buffer[start + 1] << 8)
+                     | (buffer[start + 2] << 16)
+                     | (buffer[start + 3] << 24);
+            }
+            else
+            {
+                return (buffer[start] << 24)
+                     | (buffer[start + 1] << 16)
+                     | (buffer[start + 2] << 8)
+                     | buffer[start + 3];
+            }
         }
 
         /// <summary>
@@ -562,7 +629,27 @@ namespace NProtocol.Extensions
         /// <returns></returns>
         public static uint ToUInt32(this byte[] buffer, bool isLittleEndian = true)
         {
-            return (uint)buffer.ToInt32(isLittleEndian);
+            return buffer.ToUInt32(0, isLittleEndian);
+        }
+        public static uint ToUInt32(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (start < 0 || start > buffer.Length - 4)
+                throw new ArgumentOutOfRangeException(nameof(buffer), buffer.Length, "The array length must be > start + 4");
+
+            if (isLittleEndian)
+            {
+                return buffer[start]
+                     | ((uint)buffer[start + 1] << 8)
+                     | ((uint)buffer[start + 2] << 16)
+                     | ((uint)buffer[start + 3] << 24);
+            }
+            else
+            {
+                return ((uint)buffer[start] << 24)
+                     | ((uint)buffer[start + 1] << 16)
+                     | ((uint)buffer[start + 2] << 8)
+                     | buffer[start + 3];
+            }
         }
 
         /// <summary>
@@ -574,16 +661,36 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static long ToInt64(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length != 8)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be 8"
-                );
+            return buffer.ToInt64(0, isLittleEndian);
+        }
+        public static long ToInt64(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
+
+            if (start < 0 || start > buffer.Length - 8)
+                throw new ArgumentOutOfRangeException(nameof(start));
 
             if (isLittleEndian)
-                Array.Reverse(buffer);
-            return BitConverter.ToInt64(buffer, 0);
+            {
+                return (long)buffer[start]
+                     | ((long)buffer[start + 1] << 8)
+                     | ((long)buffer[start + 2] << 16)
+                     | ((long)buffer[start + 3] << 24)
+                     | ((long)buffer[start + 4] << 32)
+                     | ((long)buffer[start + 5] << 40)
+                     | ((long)buffer[start + 6] << 48)
+                     | ((long)buffer[start + 7] << 56);
+            }
+
+            return ((long)buffer[start] << 56)
+                 | ((long)buffer[start + 1] << 48)
+                 | ((long)buffer[start + 2] << 40)
+                 | ((long)buffer[start + 3] << 32)
+                 | ((long)buffer[start + 4] << 24)
+                 | ((long)buffer[start + 5] << 16)
+                 | ((long)buffer[start + 6] << 8)
+                 | buffer[start + 7];
         }
 
         /// <summary>
@@ -595,16 +702,36 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static ulong ToUInt64(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length != 8)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be 8"
-                );
+            return buffer.ToUInt64(0, isLittleEndian);
+        }
+        public static ulong ToUInt64(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
+
+            if (start < 0 || start > buffer.Length - 8)
+                throw new ArgumentOutOfRangeException(nameof(start));
 
             if (isLittleEndian)
-                Array.Reverse(buffer);
-            return BitConverter.ToUInt64(buffer, 0);
+            {
+                return buffer[start]
+                     | ((ulong)buffer[start + 1] << 8)
+                     | ((ulong)buffer[start + 2] << 16)
+                     | ((ulong)buffer[start + 3] << 24)
+                     | ((ulong)buffer[start + 4] << 32)
+                     | ((ulong)buffer[start + 5] << 40)
+                     | ((ulong)buffer[start + 6] << 48)
+                     | ((ulong)buffer[start + 7] << 56);
+            }
+
+            return ((ulong)buffer[start] << 56)
+                 | ((ulong)buffer[start + 1] << 48)
+                 | ((ulong)buffer[start + 2] << 40)
+                 | ((ulong)buffer[start + 3] << 32)
+                 | ((ulong)buffer[start + 4] << 24)
+                 | ((ulong)buffer[start + 5] << 16)
+                 | ((ulong)buffer[start + 6] << 8)
+                 | buffer[start + 7];
         }
 
         /// <summary>
@@ -616,16 +743,28 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static float ToFloat(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length != 4)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be 4"
-                );
+            return buffer.ToFloat(0, isLittleEndian);
+        }
+        public static float ToFloat(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
 
-            if (isLittleEndian)
-                Array.Reverse(buffer);
-            return BitConverter.ToSingle(buffer, 0);
+            if (start < 0 || start > buffer.Length - 4)
+                throw new ArgumentOutOfRangeException(nameof(start));
+
+            if (isLittleEndian == BitConverter.IsLittleEndian)
+            {
+                return BitConverter.ToSingle(buffer, start);
+            }
+
+            return BitConverter.ToSingle(new byte[]
+            {
+                buffer[start + 3],
+                buffer[start + 2],
+                buffer[start + 1],
+                buffer[start]
+            }, 0);
         }
 
         /// <summary>
@@ -637,16 +776,32 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static double ToDouble(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length != 8)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be 8"
-                );
+            return buffer.ToDouble(0, isLittleEndian);
+        }
+        public static double ToDouble(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
+
+            if (start < 0 || start > buffer.Length - 8)
+                throw new ArgumentOutOfRangeException(nameof(start));
 
             if (isLittleEndian)
-                Array.Reverse(buffer);
-            return BitConverter.ToDouble(buffer, 0);
+            {
+                return BitConverter.ToDouble(buffer, start);
+            }
+
+            return BitConverter.ToDouble(new byte[]
+            {
+                buffer[start + 7],
+                buffer[start + 6],
+                buffer[start + 5],
+                buffer[start + 4],
+                buffer[start + 3],
+                buffer[start + 2],
+                buffer[start + 1],
+                buffer[start]
+            }, 0);
         }
 
         /// <summary>
@@ -658,27 +813,23 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static short[] ToInt16Array(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length < 2)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be > 2"
-                );
+            return buffer.ToInt16Array(0, isLittleEndian);
+        }
+        public static short[] ToInt16Array(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
 
-            if (buffer.Length % 2 != 0)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be a multiple of 2"
-                );
+            if (start < 0 || start > buffer.Length - 2)
+                throw new ArgumentOutOfRangeException(nameof(start));
 
-            short[] shorts = new short[buffer.Length / 2];
-            for (int i = 0; i < shorts.Length; i++)
+            int length = (buffer.Length - start) / 2;
+            var result = new short[length];
+            for (int i = 0; i < length; i++)
             {
-                byte[] buf = [buffer[i * 2], buffer[i * 2 + 1]];
-                shorts[i] = buf.ToInt16(isLittleEndian);
+                result[i] = buffer.ToInt16(start + i * 2, isLittleEndian);
             }
-            return shorts;
+            return result;
         }
 
         /// <summary>
@@ -690,27 +841,23 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static ushort[] ToUInt16Array(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length < 2)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be > 2"
-                );
+            return buffer.ToUInt16Array(0, isLittleEndian);
+        }
+        public static ushort[] ToUInt16Array(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
 
-            if (buffer.Length % 2 != 0)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be a multiple of 2"
-                );
+            if (start < 0 || start > buffer.Length - 2)
+                throw new ArgumentOutOfRangeException(nameof(start));
 
-            ushort[] ushorts = new ushort[buffer.Length / 2];
-            for (int i = 0; i < ushorts.Length; i++)
+            int length = (buffer.Length - start) / 2;
+            var result = new ushort[length];
+            for (int i = 0; i < length; i++)
             {
-                byte[] buf = [buffer[i * 2], buffer[i * 2 + 1]];
-                ushorts[i] = buf.ToUInt16(isLittleEndian);
+                result[i] = buffer.ToUInt16(start + i * 2, isLittleEndian);
             }
-            return ushorts;
+            return result;
         }
 
         /// <summary>
@@ -722,31 +869,23 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static int[] ToInt32Array(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length < 4)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be > 4"
-                );
+            return buffer.ToInt32Array(0, isLittleEndian);
+        }
+        public static int[] ToInt32Array(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
 
-            if (buffer.Length % 4 != 0)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be a multiple of 4"
-                );
+            if (start < 0 || start > buffer.Length - 4)
+                throw new ArgumentOutOfRangeException(nameof(start));
 
-            int[] ints = new int[buffer.Length / 4];
-            byte[] buf = new byte[4];
-            for (int i = 0; i < ints.Length; i++)
+            int length = (buffer.Length - start) / 4;
+            var result = new int[length];
+            for (int i = 0; i < length; i++)
             {
-                buf[0] = buffer[i * 4];
-                buf[1] = buffer[i * 4 + 1];
-                buf[2] = buffer[i * 4 + 2];
-                buf[3] = buffer[i * 4 + 3];
-                ints[i] = buf.ToInt32(isLittleEndian);
+                result[i] = buffer.ToInt32(start + i * 4, isLittleEndian);
             }
-            return ints;
+            return result;
         }
 
         /// <summary>
@@ -758,31 +897,23 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static uint[] ToUInt32Array(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length < 4)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be > 4"
-                );
+            return buffer.ToUInt32Array(0, isLittleEndian);
+        }
+        public static uint[] ToUInt32Array(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
 
-            if (buffer.Length % 4 != 0)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be a multiple of 4"
-                );
+            if (start < 0 || start > buffer.Length - 4)
+                throw new ArgumentOutOfRangeException(nameof(start));
 
-            uint[] uints = new uint[buffer.Length / 4];
-            byte[] buf = new byte[4];
-            for (int i = 0; i < uints.Length; i++)
+            int length = (buffer.Length - start) / 4;
+            var result = new uint[length];
+            for (int i = 0; i < length; i++)
             {
-                buf[0] = buffer[i * 4];
-                buf[1] = buffer[i * 4 + 1];
-                buf[2] = buffer[i * 4 + 2];
-                buf[3] = buffer[i * 4 + 3];
-                uints[i] = buf.ToUInt32(isLittleEndian);
+                result[i] = buffer.ToUInt32(start + i * 4, isLittleEndian);
             }
-            return uints;
+            return result;
         }
 
         /// <summary>
@@ -794,31 +925,23 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static float[] ToFloatArray(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length < 4)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be > 4"
-                );
+            return buffer.ToFloatArray(0, isLittleEndian);
+        }
+        public static float[] ToFloatArray(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
 
-            if (buffer.Length % 4 != 0)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be a multiple of 4"
-                );
+            if (start < 0 || start > buffer.Length - 4)
+                throw new ArgumentOutOfRangeException(nameof(start));
 
-            float[] floats = new float[buffer.Length / 4];
-            byte[] buf = new byte[4];
-            for (int i = 0; i < floats.Length; i++)
+            int length = (buffer.Length - start) / 4;
+            var result = new float[length];
+            for (int i = 0; i < length; i++)
             {
-                buf[0] = buffer[i * 4];
-                buf[1] = buffer[i * 4 + 1];
-                buf[2] = buffer[i * 4 + 2];
-                buf[3] = buffer[i * 4 + 3];
-                floats[i] = buf.ToFloat(isLittleEndian);
+                result[i] = buffer.ToFloat(start + i * 4, isLittleEndian);
             }
-            return floats;
+            return result;
         }
 
         /// <summary>
@@ -830,35 +953,23 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static double[] ToDoubleArray(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length < 8)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be > 8"
-                );
+            return buffer.ToDoubleArray(0, isLittleEndian);
+        }
+        public static double[] ToDoubleArray(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
 
-            if (buffer.Length % 8 != 0)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be a multiple of 8"
-                );
+            if (start < 0 || start > buffer.Length - 8)
+                throw new ArgumentOutOfRangeException(nameof(start));
 
-            double[] doubles = new double[buffer.Length / 8];
-            byte[] buf = new byte[8];
-            for (int i = 0; i < doubles.Length; i++)
+            int length = (buffer.Length - start) / 8;
+            var result = new double[length];
+            for (int i = 0; i < length; i++)
             {
-                buf[0] = buffer[i * 8];
-                buf[1] = buffer[i * 8 + 1];
-                buf[2] = buffer[i * 8 + 2];
-                buf[3] = buffer[i * 8 + 3];
-                buf[4] = buffer[i * 8 + 4];
-                buf[5] = buffer[i * 8 + 5];
-                buf[6] = buffer[i * 8 + 6];
-                buf[7] = buffer[i * 8 + 7];
-                doubles[i] = buf.ToDouble(isLittleEndian);
+                result[i] = buffer.ToDouble(start + i * 8, isLittleEndian);
             }
-            return doubles;
+            return result;
         }
 
         /// <summary>
@@ -870,35 +981,23 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static long[] ToInt64Array(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length < 8)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be > 8"
-                );
+            return buffer.ToInt64Array(0, isLittleEndian);
+        }
+        public static long[] ToInt64Array(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
 
-            if (buffer.Length % 8 != 0)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be a multiple of 8"
-                );
+            if (start < 0 || start > buffer.Length - 8)
+                throw new ArgumentOutOfRangeException(nameof(start));
 
-            long[] values = new long[buffer.Length / 8];
-            byte[] buf = new byte[8];
-            for (int i = 0; i < values.Length; i++)
+            int length = (buffer.Length - start) / 8;
+            var result = new long[length];
+            for (int i = 0; i < length; i++)
             {
-                buf[0] = buffer[i * 8];
-                buf[1] = buffer[i * 8 + 1];
-                buf[2] = buffer[i * 8 + 2];
-                buf[3] = buffer[i * 8 + 3];
-                buf[4] = buffer[i * 8 + 4];
-                buf[5] = buffer[i * 8 + 5];
-                buf[6] = buffer[i * 8 + 6];
-                buf[7] = buffer[i * 8 + 7];
-                values[i] = buf.ToInt64(isLittleEndian);
+                result[i] = buffer.ToInt64(start + i * 8, isLittleEndian);
             }
-            return values;
+            return result;
         }
 
         /// <summary>
@@ -910,35 +1009,23 @@ namespace NProtocol.Extensions
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public static ulong[] ToUInt64Array(this byte[] buffer, bool isLittleEndian = true)
         {
-            if (buffer.Length < 8)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be > 8"
-                );
+            return buffer.ToUInt64Array(0, isLittleEndian);
+        }
+        public static ulong[] ToUInt64Array(this byte[] buffer, int start, bool isLittleEndian = true)
+        {
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
 
-            if (buffer.Length % 8 != 0)
-                throw new ArgumentOutOfRangeException(
-                    nameof(buffer),
-                    buffer.Length,
-                    "The array length must be a multiple of 8"
-                );
+            if (start < 0 || start > buffer.Length - 8)
+                throw new ArgumentOutOfRangeException(nameof(start));
 
-            ulong[] values = new ulong[buffer.Length / 8];
-            byte[] buf = new byte[8];
-            for (int i = 0; i < values.Length; i++)
+            int length = (buffer.Length - start) / 8;
+            var result = new ulong[length];
+            for (int i = 0; i < length; i++)
             {
-                buf[0] = buffer[i * 8];
-                buf[1] = buffer[i * 8 + 1];
-                buf[2] = buffer[i * 8 + 2];
-                buf[3] = buffer[i * 8 + 3];
-                buf[4] = buffer[i * 8 + 4];
-                buf[5] = buffer[i * 8 + 5];
-                buf[6] = buffer[i * 8 + 6];
-                buf[7] = buffer[i * 8 + 7];
-                values[i] = buf.ToUInt64(isLittleEndian);
+                result[i] = buffer.ToUInt64(start + i * 8, isLittleEndian);
             }
-            return values;
+            return result;
         }
 
         /// <summary>

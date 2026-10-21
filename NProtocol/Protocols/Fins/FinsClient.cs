@@ -1,4 +1,4 @@
-﻿using NProtocol.Base;
+using NProtocol.Base;
 using NProtocol.Connectors;
 using NProtocol.Enums;
 using NProtocol.Exceptions;
@@ -321,9 +321,9 @@ namespace NProtocol.Protocols.Fins
             };
         }
 
-        protected override bool ValidateReceivedData(ReadOnlySpan<byte> writeData, ReadOnlySpan<byte> readData)
+        protected override bool ValidateReceivedData(byte[] writeData, byte[] readData, int size)
         {
-            if (ValidateReadData(readData))
+            if (ValidateReadData(readData, size))
             {
                 SID--;
                 return true;
@@ -331,62 +331,61 @@ namespace NProtocol.Protocols.Fins
             return false;
         }
 
-        private ReadOnlySpan<byte> ValidateReceiveDataToPayload(ReadOnlySpan<byte> sendData, ReadOnlySpan<byte> readData) => FinsConnectMode switch
+        private byte[] ValidateReceiveDataToPayload(byte[] sendData, byte[] readData) => FinsConnectMode switch
         {
             FinsConnectMode.FinsTcp => ValidateReceiveDataToPayloadFinsTcp(sendData, readData),
             FinsConnectMode.FinsUdp => ValidateReceiveDataToPayloadFinsUdp(sendData, readData),
             _ => Array.Empty<byte>(),
         };
 
-        private ReadOnlySpan<byte> ValidateReceiveDataToPayloadFinsTcp(ReadOnlySpan<byte> sendData, ReadOnlySpan<byte> readData)
+        private byte[] ValidateReceiveDataToPayloadFinsTcp(byte[] sendData, byte[] readData)
         {
             if (!ValidateFrameCode(readData[28], readData[29]))
             {
-                var errorCode = readData.Slice(28, 2).ToArray().ToUInt16();
+                var errorCode = readData.ToUInt16(28, false);
                 if (errorCode != 0)
                 {
-                    throw new FinsErrorCodeException(errorCode, sendData.ToArray(), readData.ToArray(), DriverId);
+                    throw new FinsErrorCodeException(errorCode, sendData, readData, DriverId);
                 }
             }
             if (readData.Length < 29)
-                throw new ReceivedException($"The response data length error,length:{readData.Length}", sendData.ToArray(), readData.ToArray(), DriverId);
+                throw new ReceivedException($"The response data length error,length:{readData.Length}", sendData, readData, DriverId);
 
             return readData.Slice(30);
         }
 
-        private ReadOnlySpan<byte> ValidateReceiveDataToPayloadFinsUdp(ReadOnlySpan<byte> sendData, ReadOnlySpan<byte> readData)
+        private byte[] ValidateReceiveDataToPayloadFinsUdp(byte[] sendData, byte[] readData)
         {
             if (!ValidateFrameCode(readData[12], readData[13]))
             {
-                var errorCode = readData.Slice(12, 2).ToArray().ToUInt16();
+                var errorCode = readData.ToUInt16(12);
                 if (errorCode != 0)
                 {
-                    throw new FinsErrorCodeException(errorCode, sendData.ToArray(), readData.ToArray(), DriverId);
+                    throw new FinsErrorCodeException(errorCode, sendData, readData, DriverId);
                 }
             }
             if (readData.Length < 14)
-                throw new ReceivedException($"The response data length error,length:{readData.Length}", sendData.ToArray(), readData.ToArray(), DriverId);
+                throw new ReceivedException($"The response data length error,length:{readData.Length}", sendData, readData, DriverId);
 
             return readData.Slice(14);
         }
 
-        private bool ValidateReadData(ReadOnlySpan<byte> readData) => FinsConnectMode switch
+        private bool ValidateReadData(byte[] readData, int size) => FinsConnectMode switch
         {
-            FinsConnectMode.FinsTcp => ValidateReceiveDataFinsTcp(readData),
-            FinsConnectMode.FinsUdp => ValidateReceiveDataFinsUdp(readData),
+            FinsConnectMode.FinsTcp => ValidateReceiveDataFinsTcp(readData, size),
+            FinsConnectMode.FinsUdp => ValidateReceiveDataFinsUdp(readData, size),
             _ => false,
         };
 
-        private bool ValidateReceiveDataFinsTcp(ReadOnlySpan<byte> readData)
+        private bool ValidateReceiveDataFinsTcp(byte[] readData, int size)
         {
-            int readLength = readData.Length;
-            int len = readData.Slice(4, 4).ToArray().ToInt32();
-            return readLength >= 30
+            int len = readData.ToInt32(4, false);
+            return size >= 30
                 && readData[0] == FINS[0]
                 && readData[1] == FINS[1]
                 && readData[2] == FINS[2]
                 && readData[3] == FINS[3]
-                && readLength == len + 8
+                && size == len + 8
                 && readData[16] == ICF_RESPONSE
                 && readData[17] == RSV
                 && readData[18] == GCT
@@ -399,9 +398,9 @@ namespace NProtocol.Protocols.Fins
                 && readData[25] == SID;
         }
 
-        private bool ValidateReceiveDataFinsUdp(ReadOnlySpan<byte> readData)
+        private bool ValidateReceiveDataFinsUdp(byte[] readData, int size)
         {
-            return readData.Length >= 14
+            return size >= 14
                 && readData[0] == ICF_RESPONSE
                 && readData[1] == RSV
                 && readData[2] == GCT
@@ -441,7 +440,8 @@ namespace NProtocol.Protocols.Fins
                     return encoding.GetString(payload);
                 case StringFormatType.L:
                     //采用由低到高字节排序的字符串
-                    return encoding.GetString(payload.Reverse().ToArray());
+                    Array.Reverse(payload);
+                    return encoding.GetString(payload);
                 case StringFormatType.D:
                     {
                         //仅使用每个字的高位字节
@@ -467,7 +467,7 @@ namespace NProtocol.Protocols.Fins
             }
         }
 
-        public Result<byte[]> ReadBytes(FinsAddress finsAddress, ushort count)
+        public byte[] ReadBytes(FinsAddress finsAddress, ushort count)
         {
             if (count == 0)
                 throw new ArgumentOutOfRangeException(nameof(count), count, "The number of reads must be > 0");
@@ -475,13 +475,12 @@ namespace NProtocol.Protocols.Fins
             return EnqueueExecute(() =>
             {
                 var sendData = CreateCommand(FinsCommand.ReadMemoryArea, finsAddress, count);
-                var result = NoLockExecute(sendData);
-                var payload = ValidateReceiveDataToPayload(result.SendData, result.ReceivedData);
-                return result.ToResult(payload.ToArray());
+                var readData = NoLockExecute(sendData);
+                return ValidateReceiveDataToPayload(sendData, readData);
             });
         }
 
-        public Result<byte[]> ReadBytes(string address, ushort count)
+        public byte[] ReadBytes(string address, ushort count)
         {
             var addr = new FinsAddress(address);
             return ReadBytes(addr, count);
@@ -513,13 +512,13 @@ namespace NProtocol.Protocols.Fins
                 //E10:200.10E
                 //80 00 02 00 2C 00 00 2C 00 03 01 01 AA 00 C8 00 00 0A
                 var sendData = CreateCommand(FinsCommand.ReadMemoryArea, finsAddress);
-                var result = NoLockExecute(sendData);
-                var payload = ValidateReceiveDataToPayload(result.SendData, result.ReceivedData);
-                return GetPayloadToString(payload.ToArray(), finsAddress.StringFormat, FinsStringEncoding);
+                var readData = NoLockExecute(sendData);
+                var payload = ValidateReceiveDataToPayload(sendData, readData);
+                return GetPayloadToString(payload, finsAddress.StringFormat, FinsStringEncoding);
             });
         }
 
-        public Result<T[]> Read<T>(FinsAddress finsAddress, ushort count) where T : struct
+        public T[] Read<T>(FinsAddress finsAddress, ushort count) where T : struct
         {
             T t = default;
             switch (t)
@@ -530,81 +529,81 @@ namespace NProtocol.Protocols.Fins
                             throw new ArgumentException("Timer (T), Counter (C) do not support bit operation", nameof(finsAddress.PlcMemory));
 
                         var result = ReadBytes(finsAddress, count);
-                        var bs = result.Value.ToBooleansFromWord().Slice(finsAddress.AddressBit, count);
+                        var bs = result.ToBooleansFromWord().Slice(finsAddress.AddressBit, count);
                         if (bs is T[] val)
-                            return result.ToResult(val);
+                            return val;
                         break;
                     }
                 case byte:
                     {
                         const int wordSize = 1;
                         var result = ReadBytes(finsAddress, (ushort)(count * wordSize));
-                        if (result.Value is T[] val)
-                            return result.ToResult(val);
+                        if (result is T[] val)
+                            return val;
                         break;
                     }
                 case short:
                     {
                         const int wordSize = 1;
                         var result = ReadBytes(finsAddress, (ushort)(count * wordSize));
-                        if (result.Value.ToInt16Array() is T[] val)
-                            return result.ToResult(val);
+                        if (result.ToInt16Array() is T[] val)
+                            return val;
                         break;
                     }
                 case ushort:
                     {
                         const int wordSize = 1;
                         var result = ReadBytes(finsAddress, (ushort)(count * wordSize));
-                        if (result.Value.ToUInt16Array() is T[] val)
-                            return result.ToResult(val);
+                        if (result.ToUInt16Array() is T[] val)
+                            return val;
                         break;
                     }
                 case int:
                     {
                         const int wordSize = 2;
                         var result = ReadBytes(finsAddress, (ushort)(count * wordSize));
-                        if (result.Value.ToInt32Array() is T[] val)
-                            return result.ToResult(val);
+                        if (result.ToInt32Array() is T[] val)
+                            return val;
                         break;
                     }
                 case uint:
                     {
                         const int wordSize = 2;
                         var result = ReadBytes(finsAddress, (ushort)(count * wordSize));
-                        if (result.Value.ToUInt32Array() is T[] val)
-                            return result.ToResult(val);
+                        if (result.ToUInt32Array() is T[] val)
+                            return val;
                         break;
                     }
                 case float:
                     {
                         const int wordSize = 2;
                         var result = ReadBytes(finsAddress, (ushort)(count * wordSize));
-                        if (result.Value.ToFloatArray() is T[] val)
-                            return result.ToResult(val);
+                        if (result.ToFloatArray() is T[] val)
+                            return val;
                         break;
                     }
                 case double:
                     {
                         const int wordSize = 4;
                         var result = ReadBytes(finsAddress, (ushort)(count * wordSize));
-                        if (result.Value.ToDoubleArray() is T[] val)
-                            return result.ToResult(val);
+                        if (result.ToDoubleArray() is T[] val)
+                            return val;
                         break;
                     }
                 case long:
                     {
                         const int wordSize = 4;
                         var result = ReadBytes(finsAddress, (ushort)(count * wordSize));
-                        if (result.Value.ToInt64Array() is T[] val)
-                            return result.ToResult(val);
+                        if (result.ToInt64Array() is T[] val)
+                            return val;
                         break;
                     }
                 case ulong:
                     {
                         const int wordSize = 4;
                         var result = ReadBytes(finsAddress, (ushort)(count * wordSize));
-                        if (result.Value.ToUInt64Array() is T[] val)
-                            return result.ToResult(val);
+                        if (result.ToUInt64Array() is T[] val)
+                            return val;
                         break;
                     }
                 default:
@@ -613,29 +612,27 @@ namespace NProtocol.Protocols.Fins
             throw new ArgumentException("Type not supported", nameof(T));
         }
 
-        public Result<T[]> Read<T>(string address, ushort count) where T : struct
+        public T[] Read<T>(string address, ushort count) where T : struct
         {
             var addr = new FinsAddress(address);
             return Read<T>(addr, count);
         }
 
-        public Result<T> Read<T>(string address) where T : struct
+        public T Read<T>(string address) where T : struct
         {
             var result = Read<T>(address, 1);
-            var first = result.Value.FirstOrDefault();
-            return result.ToResult(first);
+            return result[0];
         }
 
-        public Result<T> Read<T>(FinsAddress finsAddress) where T : struct
+        public T Read<T>(FinsAddress finsAddress) where T : struct
         {
             var result = Read<T>(finsAddress, 1);
-            var first = result.Value.FirstOrDefault();
-            return result.ToResult(first);
+            return result[0];
         }
 
-        public Result WriteBytes(FinsAddress finsAddress, params byte[] values)
+        public void WriteBytes(FinsAddress finsAddress, params byte[] values)
         {
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 if (values.Length % 2 > 0)
                     throw new ArgumentOutOfRangeException(nameof(values.Length), values.Length, "The minimum write data unit is 1Word=2Byte");
@@ -644,20 +641,19 @@ namespace NProtocol.Protocols.Fins
                     throw new ArgumentException($"This method does not support bit write,{finsAddress}", nameof(finsAddress));
 
                 var sendData = CreateCommand(FinsCommand.WriteMemoryArea, finsAddress, (ushort)(values.Length / 2), values);
-                var result = NoLockExecute(sendData);
-                return result;
+                NoLockExecute(sendData);
             });
         }
 
-        public Result WriteBytes(string address, params byte[] values)
+        public void WriteBytes(string address, params byte[] values)
         {
             var addr = new FinsAddress(address);
-            return WriteBytes(addr, values);
+            WriteBytes(addr, values);
         }
 
-        public Result WriteBooleans(FinsAddress finsAddress, params bool[] values)
+        public void WriteBooleans(FinsAddress finsAddress, params bool[] values)
         {
-            return EnqueueExecute(() =>
+            EnqueueExecute(() =>
             {
                 if (finsAddress.DataType != DataType.Bit)
                     throw new ArgumentException($"The write address must be a bit address,{finsAddress}", nameof(finsAddress));
@@ -665,35 +661,58 @@ namespace NProtocol.Protocols.Fins
                 var writeData = values.Select(c => c ? (byte)1 : byte.MinValue).ToArray();
                 var sendData = CreateCommand(FinsCommand.WriteMemoryArea, finsAddress, (ushort)values.Length, writeData);
                 var result = NoLockExecute(sendData);
-                return result;
             });
         }
 
-        public Result WriteBooleans(string address, params bool[] values)
+        public void WriteBooleans(string address, params bool[] values)
         {
             var addr = new FinsAddress(address);
-            return WriteBooleans(addr, values);
+            WriteBooleans(addr, values);
         }
 
-        public Result Write<T>(FinsAddress finsAddress, params T[] values) => values switch
+        public void Write<T>(FinsAddress finsAddress, params T[] values)
         {
-            bool[] vals => WriteBooleans(finsAddress, vals),
-            byte[] vals => WriteBytes(finsAddress, vals),
-            short[] vals => WriteBytes(finsAddress, vals.ToBytes(false)),
-            ushort[] vals => WriteBytes(finsAddress, vals.ToBytes(false)),
-            int[] vals => WriteBytes(finsAddress, vals.ToBytes(false)),
-            uint[] vals => WriteBytes(finsAddress, vals.ToBytes(false)),
-            float[] vals => WriteBytes(finsAddress, vals.ToBytes(false)),
-            double[] vals => WriteBytes(finsAddress, vals.ToBytes(false)),
-            long[] vals => WriteBytes(finsAddress, vals.ToBytes(false)),
-            ulong[] vals => WriteBytes(finsAddress, vals.ToBytes(false)),
-            _ => throw new ArgumentException("Type not supported", nameof(T)),
-        };
+            switch (values)
+            {
+                case bool[] val1:
+                    WriteBooleans(finsAddress, val1);
+                    break;
+                case byte[] val2:
+                    WriteBytes(finsAddress, val2);
+                    break;
+                case short[] val3:
+                    WriteBytes(finsAddress, val3.ToBytes());
+                    break;
+                case ushort[] val4:
+                    WriteBytes(finsAddress, val4.ToBytes());
+                    break;
+                case int[] val5:
+                    WriteBytes(finsAddress, val5.ToBytes());
+                    break;
+                case uint[] val6:
+                    WriteBytes(finsAddress, val6.ToBytes());
+                    break;
+                case float[] val7:
+                    WriteBytes(finsAddress, val7.ToBytes());
+                    break;
+                case double[] val8:
+                    WriteBytes(finsAddress, val8.ToBytes());
+                    break;
+                case long[] val9:
+                    WriteBytes(finsAddress, val9.ToBytes());
+                    break;
+                case ulong[] val10:
+                    WriteBytes(finsAddress, val10.ToBytes());
+                    break;
+                default:
+                    throw new ArgumentException("Type not supported", nameof(T));
+            }
+        }
 
-        public Result Write<T>(string address, params T[] values) where T : struct
+        public void Write<T>(string address, params T[] values) where T : struct
         {
             var addr = new FinsAddress(address);
-            return Write(addr, values);
+            Write(addr, values);
         }
 
         private readonly byte[] handshakeCommand =
@@ -710,24 +729,22 @@ namespace NProtocol.Protocols.Fins
             if (FinsConnectMode == FinsConnectMode.FinsUdp)
                 throw new Exception("FinsUdp does not support Handshake and does not need to be called");
 
-            Write(handshakeCommand);
+            Write(handshakeCommand, 0, handshakeCommand.Length);
             Thread.Sleep(10);
             int offset = 0;
-            Span<byte> receivedData = stackalloc byte[24];
+            var receivedData = new byte[24];
             var now = DateTime.Now;
             while (true)
             {
-                var received = Read();
-                received.CopyTo(receivedData.Slice(offset));
-                offset += received.Length;
+                var len = Read(receivedData, 0, 24);
+                offset += len;
                 if (offset == 24)
                 {
-                    var error = receivedData.Slice(12, 4);
-                    int errorCode = BitConverter.ToInt32(error.ToArray(), 0);
+                    int errorCode = receivedData.ToInt32(12);
                     if (errorCode > 0)
-                        throw new ExecuteException($"Handshake exception,error code:{error.ToArray().ToHexString()}", handshakeCommand, received.ToArray(), DriverId);
-                    SA1 = received[19];
-                    DA1 = received[23];
+                        throw new ExecuteException($"Handshake exception,error code:0x{errorCode:X8}", handshakeCommand, receivedData, DriverId);
+                    SA1 = receivedData[19];
+                    DA1 = receivedData[23];
                     break;
                 }
 

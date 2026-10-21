@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace NProtocol.Connectors
 {
@@ -10,8 +10,8 @@ namespace NProtocol.Connectors
         string DriverId { get; }
         void Connect();
         void Close();
-        ReadOnlySpan<byte> Read();
-        int Write(byte[] buffer);
+        int Read(byte[] buffer, int offset, int size);
+        int Write(byte[] buffer, int offset, int size);
         void DiscardBuffer(int timeout);
     }
 }
